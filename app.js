@@ -13,7 +13,8 @@ const AJUSTES = [
   { maq: 'E140', op: 'del', label: 'Velocidad Carro (metros/min)', txt: 'Eliminar «Velocidad Carro (metros/min)» (duplicado; queda «Vel. Carro de tiro (m/min)»)' },
   { maq: 'E150', op: 'delsec', sec: 'Abocardadora', txt: 'Eliminar la sección completa «Abocardadora» (E150 no tiene abocardadora)' },
   { maq: 'E150', op: 'ren', label: 'Tº Tornillo C-Z6', nuevo: 'T° de adaptación', txt: 'Renombrar «Tº Tornillo C-Z6» → «T° de adaptación»' },
-  { maq: 'E30', op: 'ren', label: 'Blowing [s]', nuevo: 'Blowing 1 [s]', txt: 'Renombrar «Blowing [s]» → «Blowing 1 [s]»' }];
+  { maq: 'E30', op: 'ren', label: 'Blowing [s]', nuevo: 'Blowing 1 [s]', txt: 'Renombrar «Blowing [s]» → «Blowing 1 [s]»' },
+  { maq: 'E30', op: 'add', after: 'Blowing 1 [s]', nuevo: 'Blowing 2 [s]', txt: 'Agregar «Blowing 2 [s]» justo después de «Blowing 1 [s]»' }];
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = {
@@ -318,7 +319,7 @@ function dupCard() {
 }
 function ajustesCard() {
   const A = S.aj;
-  let h = `<div class="card"><h3>Ajustes acordados (versión 1.1)</h3><div class="muted sm" style="margin:2px 0 8px">Aplica de una vez los cambios de catálogo acordados. Se puede repetir sin riesgo: lo ya aplicado se omite. Haz antes un respaldo (pestaña Exportar).</div>`;
+  let h = `<div class="card"><h3>Ajustes acordados</h3><div class="muted sm" style="margin:2px 0 8px">Aplica de una vez los cambios de catálogo acordados. Se puede repetir sin riesgo: lo ya aplicado se omite. Haz antes un respaldo (pestaña Exportar).</div>`;
   if (!A) return h + '<button class="btn sec full" data-a="ajver">Ver qué se aplicaría</button></div>';
   if (A.busy) return h + '<div class="note">Trabajando…</div></div>';
   h += A.plan.map(x => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span class="sm"><b>${x.a.maq}</b> · ${esc(x.a.txt)}</span>${pill(x.st === 'pend' ? 'warn' : x.st === 'ya' ? 'ok' : 'bad', x.st === 'pend' ? (x.n > 1 ? x.n + ' puntos' : 'Por aplicar') : x.st === 'ya' ? 'Ya aplicado' : 'No encontrado')}</span></div>`).join('');
@@ -332,6 +333,7 @@ async function planAjustes() {
     if (a.op === 'del') pts = P.filter(p => clave(p.label) === clave(a.label) && (!a.sec || clave(p.sec) === clave(a.sec)));
     else if (a.op === 'delsec') pts = P.filter(p => clave(p.sec) === clave(a.sec));
     else if (a.op === 'ren') { pts = P.filter(p => clave(p.label) === clave(a.label)); if (!pts.length && !P.some(p => clave(p.label) === clave(a.nuevo))) st = 'nf'; }
+    else if (a.op === 'add') { if (P.some(p => clave(p.label) === clave(a.nuevo))) st = 'ya'; else { pts = P.filter(p => clave(p.label) === clave(a.after)); if (!pts.length) st = 'nf'; } }
     if (pts.length) st = 'pend';
     plan.push({ a, st, n: pts.length, ks: pts.map(p => p.k) });
   }
@@ -345,8 +347,9 @@ async function aplicarAjustes() {
     delete CATS[maq]; const cat = await getCatalogo(maq);
     for (const x of porMaq[maq]) {
       if (x.a.op === 'ren') cat.puntos.filter(p => x.ks.includes(p.k)).forEach(p => { p.label = x.a.nuevo; p.xl = ''; });
+      else if (x.a.op === 'add') { const i = cat.puntos.findIndex(p => p.k === x.ks[0]); if (i >= 0) cat.puntos.splice(i + 1, 0, { k: 'n' + Date.now().toString(36), sec: cat.puntos[i].sec, label: x.a.nuevo, xl: '', estado: 'vigente' }); }
       else cat.puntos = cat.puntos.filter(p => !x.ks.includes(p.k));
-      (kRes[maq] = kRes[maq] || []).push(...x.ks); hechos++;
+      (kRes[maq] = kRes[maq] || []).push(...(x.a.op === 'add' ? [] : x.ks)); hechos++;
     }
     await saveCat(cat, maq);
   }
@@ -405,7 +408,7 @@ function vJefe() {
       if (p.sec !== last) { last = p.sec; h += `<div class="row sp" style="margin-top:12px;padding:8px 10px;background:var(--navy-tint);border-radius:8px"><b>${esc(p.sec)}</b><button class="btn ghost sm" data-a="cdels" data-s="${secs.indexOf(p.sec)}">Eliminar sección</button></div>`; }
       const ret = p.estado === 'retirado';
       h += `<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row sp"><span><b>${esc(p.label)}</b></span>${pill(p.estado === 'vigente' ? 'ok' : p.estado === 'noaplica' ? 'warn' : 'bad', p.estado === 'vigente' ? 'Vigente' : p.estado === 'noaplica' ? 'No aplica' : 'Retirado')}</div>
-      <div class="row" style="margin-top:6px;flex-wrap:wrap">${ret ? '' : `<button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="vigente">Vigente</button><button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="noaplica">No aplica</button><button class="btn ghost sm" data-a="cren" data-k="${p.k}">Renombrar</button>`}<button class="btn ghost sm" style="color:var(--bad)" data-a="cdelp" data-k="${p.k}">Eliminar</button></div>${S.modal && S.modal.t === 'ren' && S.modal.k === p.k ? `<div class="row" style="margin-top:6px"><input class="in" id="rnom" value="${esc(p.label)}"><button class="btn sm" data-a="crenOk" data-k="${p.k}">Guardar</button></div>` : ''}</div>`;
+      <div class="row" style="margin-top:6px;flex-wrap:wrap">${ret ? '' : `<button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="vigente">Vigente</button><button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="noaplica">No aplica</button><button class="btn ghost sm" data-a="cren" data-k="${p.k}">Renombrar</button>`}<button class="btn ghost sm" data-a="cmov" data-k="${p.k}" data-v="-1" aria-label="Subir" title="Subir">▲</button><button class="btn ghost sm" data-a="cmov" data-k="${p.k}" data-v="1" aria-label="Bajar" title="Bajar">▼</button><button class="btn ghost sm" style="color:var(--bad)" data-a="cdelp" data-k="${p.k}">Eliminar</button></div>${S.modal && S.modal.t === 'ren' && S.modal.k === p.k ? `<div class="row" style="margin-top:6px"><input class="in" id="rnom" value="${esc(p.label)}"><button class="btn sm" data-a="crenOk" data-k="${p.k}">Guardar</button></div>` : ''}</div>`;
     });
     h += `<div style="padding-top:10px;border-top:1px solid var(--line)"><h3>Agregar punto nuevo</h3><label class="f2" for="nsec">Sección</label><select class="in" id="nsec">${secs.map(s => `<option>${esc(s)}</option>`).join('')}</select><label class="f2" for="nlab">Nombre y unidad</label><input class="in" id="nlab" placeholder="Ej. Temp. zona 5 (°C)"><button class="btn full" style="margin-top:8px" data-a="cadd">${ic('plus')} Agregar punto</button></div></div>`;
   }
@@ -418,7 +421,7 @@ function vJefe() {
     h += matCard('Compuesto') + matCard('Reciclado') + dupCard() + ajustesCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.1</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.2</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -467,11 +470,15 @@ async function specDoc(maq, fecha, regsDoc) {
   const have = new Set(cat.puntos.map(p => p.k));
   if (regsDoc.some(r => r.estado !== 'stop')) {
     puntos = puntos.map(p => snap[p.k] ? { ...p, estado: 'vigente', label: snap[p.k].label } : (p.estado === 'noaplica' ? p : { ...p, estado: 'retirado' }));
-    // puntos que existían cuando se registró y después se eliminaron: se muestran como se registraron
-    Object.values(snap).forEach(q => { if (!have.has(q.k)) { const o = orig.puntos.find(z => z.k === q.k); puntos.push({ k: q.k, sec: q.sec, label: q.label, xl: o ? o.xl : '', row: o ? o.row : undefined, estado: 'vigente' }); } });
+    // puntos que existían cuando se registró y después se eliminaron: se muestran como se registraron, en su lugar de origen
+    Object.values(snap).forEach(q => { if (have.has(q.k)) return; const o = orig.puntos.find(z => z.k === q.k), pt = { k: q.k, sec: q.sec, label: q.label, xl: o ? o.xl : '', row: o ? o.row : undefined, estado: 'vigente' };
+      let pos = -1; if (o) puntos.forEach((p, ix) => { const po = orig.puntos.find(z => z.k === p.k); if (p.sec === q.sec && po && po.row < o.row) pos = ix; });
+      if (pos < 0) { const f = puntos.findIndex(p => p.sec === q.sec); pos = f < 0 ? puntos.length - 1 : f - 1; }
+      puntos.splice(pos + 1, 0, pt); });
   }
-  const removidas = orig.puntos.filter(p => !have.has(p.k) && !snap[p.k]).map(p => p.row).concat(orig.excl || []);
-  return { src: orig.sheet, name: orig.sheet, fecha, regs, puntos, productos: PROD, removidas };
+  const slots = {}; orig.puntos.forEach(p => { if (p.row) (slots[p.sec] = slots[p.sec] || []).push(p.row); });
+  const removidas = orig.excl || [];
+  return { src: orig.sheet, name: orig.sheet, fecha, regs, puntos, productos: PROD, removidas, slots };
 }
 async function exportar(modo) {
   const msg = $('#exmsg'); const say = t => { if (msg) msg.innerHTML = t; };
@@ -620,6 +627,11 @@ document.addEventListener('click', async e => {
       const el = $('#pxmsg'), rows = [['Máquina', 'Punto', 'Tipo', 'Detalle', 'Autor', 'Fecha']];
       S.jdata.all.slice().sort((x, y) => x.maq.localeCompare(y.maq) || String(x.at).localeCompare(String(y.at))).forEach(p => rows.push([p.maq, p.label, PTIPO_TXT[p.tipo] || p.tipo, [p.nuevo, p.texto].filter(Boolean).join(' · '), opName(p.by), p.at ? dmy(String(p.at).slice(0, 10)) : '']));
       const bytes = await xlsxSimple('Propuestas', rows, [10, 40, 18, 50, 20, 12]); descargar(bytes, `PROPUESTAS_PENDIENTES_${ymd(new Date())}.xlsx`); if (el) el.innerHTML = pill('ok', 'Listo', 'check') + ' Se descargó el Excel'; return;
+    }
+    if (a === 'cmov') {
+      const cat = S.jdata.cat, P = cat.puntos, i = P.findIndex(q => q.k === b.dataset.k), d = +v, j = i + d;
+      if (i < 0 || j < 0 || j >= P.length || P[j].sec !== P[i].sec) return toast(d < 0 ? 'Ya es el primero de su sección' : 'Ya es el último de su sección');
+      [P[i], P[j]] = [P[j], P[i]]; await saveCat(cat, S.jf.maq); S._keep = true; return paint();
     }
     if (a === 'cdelp') {
       const cat = S.jdata.cat, p = cat.puntos.find(q => q.k === b.dataset.k); if (!p || !confirm(`¿Eliminar «${p.label}» de ${S.jf.maq}?\n\nLos registros antiguos lo conservan. Esto no se puede deshacer.`)) return;

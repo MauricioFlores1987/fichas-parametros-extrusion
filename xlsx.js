@@ -51,6 +51,21 @@ class Sheet {
     this.sd.appendChild(n); this.merge('A' + newR + ':B' + newR);
     const d = this.doc.getElementsByTagNameNS(NS, 'dimension')[0]; if (d) d.setAttribute('ref', 'A1:F' + newR);
   }
+  // Inserta n filas copiando el formato de srcRow justo debajo de ella; corre hacia abajo todo lo que sigue.
+  insertRowsAfter(srcRow, n) {
+    if (n <= 0) return;
+    const rows = els(this.sd, 'row'), shift = r => r > srcRow ? r + n : r;
+    rows.filter(x => +x.getAttribute('r') > srcRow).reverse().forEach(x => { const nr = +x.getAttribute('r') + n; x.setAttribute('r', nr); els(x, 'c').forEach(c => c.setAttribute('r', /^[A-Z]+/.exec(c.getAttribute('r'))[0] + nr)); });
+    els(this.doc, 'mergeCell').forEach(m => m.setAttribute('ref', m.getAttribute('ref').replace(/([A-Z]+)(\d+)/g, (_, c, r) => c + shift(+r))));
+    const src = this.row(srcRow); let after = src;
+    for (let i = 1; i <= n; i++) { const c2 = src.cloneNode(true), nr = srcRow + i; c2.setAttribute('r', nr); c2.removeAttribute('hidden');
+      els(c2, 'c').forEach(c => { c.setAttribute('r', /^[A-Z]+/.exec(c.getAttribute('r'))[0] + nr); this._clear(c); });
+      after.after(c2); after = c2; this.merge('A' + nr + ':B' + nr); }
+    const d = this.doc.getElementsByTagNameNS(NS, 'dimension')[0]; if (d) d.setAttribute('ref', 'A1:F' + this.lastRow());
+  }
+  snapStyle(r) { const x = this.row(r); if (!x) return null; const m = {}; els(x, 'c').forEach(c => m[/^[A-Z]+/.exec(c.getAttribute('r'))[0]] = c.getAttribute('s')); return { m, tb: x.getAttribute('thickBot') }; }
+  applyStyle(r, st) { const x = this.row(r); if (!x || !st) return; els(x, 'c').forEach(c => { const col = /^[A-Z]+/.exec(c.getAttribute('r'))[0]; if (st.m[col] != null) c.setAttribute('s', st.m[col]); else c.removeAttribute('s'); }); if (st.tb) x.setAttribute('thickBot', st.tb); else x.removeAttribute('thickBot'); }
+  showRow(r) { const x = this.row(r); if (x) x.removeAttribute('hidden'); }
   clean() {
     const sv = this.doc.getElementsByTagNameNS(NS, 'sheetView')[0];
     if (sv) { sv.removeAttribute('tabSelected'); sv.removeAttribute('topLeftCell'); els(sv, 'selection').forEach(s => { s.setAttribute('activeCell', 'A1'); s.setAttribute('sqref', 'A1'); }); }
@@ -164,13 +179,26 @@ function rellenar(sh, sp) {
     sh.text(cols[t] + '6', (r.operador || '') + ' · ' + r.horario, WRAPC);
     sh.text(cols[t] + '7', r.estado === 'stop' ? '' : `${r.mpTipo || ''}${r.mpDetalle ? ': ' + r.mpDetalle : ''}`, WRAPC);
   }
-  // Puntos de control
-  const usados = new Set(); let last = sh.lastRow(), firstData = null;
-  for (const p of puntos) {
-    let r = p.row;
-    if (p.estado === 'retirado') { if (r) sh.hideRow(r); continue; }
-    if (!r) { const src = last; last++; sh.appendRowLike(src, last); r = last; p.row = r; }
-    usados.add(r); if (firstData === null || r < firstData) firstData = r;
+  // Puntos de control: cada sección ocupa sus filas originales (en el orden del catálogo); si hay más puntos que filas, se insertan filas.
+  (sp.removidas || []).forEach(r => sh.hideRow(r)); // filas sobrantes del libro original (se ocultan antes de mover nada)
+  const vis = puntos.filter(p => p.estado !== 'retirado'), grupos = [];
+  vis.forEach(p => { let g = grupos.find(x => x.sec === p.sec); if (!g) grupos.push(g = { sec: p.sec, items: [] }); g.items.push(p); });
+  const slotsDe = sec => (sp.slots && sp.slots[sec] ? [...sp.slots[sec]].sort((a, b) => a - b) : []);
+  const orden = [...new Set([...Object.keys(sp.slots || {}), ...grupos.map(g => g.sec)])].sort((a, b) => Math.max(0, ...slotsDe(b)) - Math.max(0, ...slotsDe(a)));
+  const sty = {}; Object.values(sp.slots || {}).flat().forEach(r => sty[r] = sh.snapStyle(r)); vis.forEach(p => { p.orow = p.row; });
+  const sueltos = []; let firstData = null;
+  for (const sec of orden) {   // de abajo hacia arriba: insertar filas no mueve lo que falta por colocar
+    const g = grupos.find(x => x.sec === sec) || { sec, items: [] }, slots = slotsDe(sec);
+    if (!slots.length) { sueltos.push(...g.items); continue; }
+    if (g.items.length > slots.length) { const ult = slots[slots.length - 1], n = g.items.length - slots.length; sh.insertRowsAfter(ult, n); vis.forEach(q => { if (q.row && q.row > ult) q.row += n; }); for (let k = 1; k <= n; k++) slots.push(ult + k); }
+    const tipico = slotsDe(sec)[Math.floor(slotsDe(sec).length / 2)];
+    g.items.forEach((p, i) => { p.row = slots[i]; sh.showRow(p.row); sh.applyStyle(p.row, sty[p.orow] || sty[tipico]); });
+    slots.slice(g.items.length).forEach(r => sh.hideRow(r));
+  }
+  let last = sh.lastRow();
+  for (const p of sueltos) { const src = last; last++; sh.appendRowLike(src, last); p.row = last; }
+  for (const p of vis) {
+    const r = p.row; if (firstData === null || r < firstData) firstData = r;
     const orig = norm(p.xl);
     sh.text('A' + r, p.label === orig && p.xl ? p.xl : p.label);
     for (const t of turnos) { const rg = regs[t]; if (!rg || rg.estado === 'stop') continue;
@@ -178,7 +206,6 @@ function rellenar(sh, sp) {
       const pv = (rg.puntos || []).find(x => x.k === p.k); if (!pv) continue;
       if (pv.na) sh.text(cols[t] + r, 'N/A', SHRINK); else if (pv.v !== undefined && String(pv.v).trim() !== '') sh.value(cols[t] + r, pv.v); }
   }
-  (sp.removidas || []).forEach(r => sh.hideRow(r)); // puntos del original que ya no están en el catálogo
   // detenciones en la primera fila de datos, y observaciones
   const obs = [];
   for (const t of turnos) { const r = regs[t]; if (!r) continue;
