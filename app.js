@@ -292,6 +292,7 @@ function vJefe() {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
     <label class="f2" for="edia">Día (fecha del documento)</label><input class="in" id="edia" type="date" value="${f.fecha}"><button class="btn full" style="margin-top:8px" data-a="expdia">${ic('dl')} Exportar día (una hoja por máquina)</button></div>
     <div class="card"><label class="f2" style="margin-top:0" for="em">Máquina</label><select class="in" id="em">${MAQS.map(m => `<option ${m === f.maq ? 'selected' : ''}>${m}</option>`).join('')}</select><div class="row wrap"><div style="flex:1;min-width:130px"><label class="f2" for="ed">Desde</label><input class="in" id="ed" type="date" value="${f.desde}"></div><div style="flex:1;min-width:130px"><label class="f2" for="eh">Hasta</label><input class="in" id="eh" type="date" value="${f.hasta}"></div></div><button class="btn full" style="margin-top:8px" data-a="expmaq">${ic('dl')} Exportar máquina (rango de fechas)</button></div><div id="exmsg" class="sm"></div>`;
+    h += `<div class="card"><h3>Respaldo de datos</h3><div class="muted sm" style="margin:2px 0 8px">Descarga un archivo con todas las propuestas, el catálogo, los registros y los operadores. Sirve de respaldo y para revisar todo junto. No incluye el PIN ni el código de planta.</div><button class="btn full" data-a="expresp">${ic('dl')} Descargar respaldo de datos</button><div id="rsmsg" class="sm" style="margin-top:8px"></div></div>`;
   }
   return h + '</main>';
 }
@@ -305,6 +306,22 @@ async function cargarJ() {
   paint();
 }
 async function saveCat(cat, maq) { cat.rev = (cat.rev || 0) + 1; cat.upd = iso(); cat.by = S.jefe.name; delete cat.base; CATS[maq] = cat; await store.set('catalogo', maq, cat); }
+
+
+async function respaldo() {
+  const msg = $('#rsmsg'), say = t => { if (msg) msg.innerHTML = t; };
+  try {
+    say('Reuniendo datos…'); const out = { app: 'fichas-parametros', version: 1, generado: iso(), modo: store.mode, colecciones: {} };
+    for (const c of ['propuestas', 'catalogo', 'registros', 'operadores', 'justif', 'config']) {
+      let rows = await store.list(c);
+      if (c === 'config') rows = rows.map(r => { const x = { ...r }; delete x.pinHash; delete x.plantaHash; return x; });
+      out.colecciones[c] = rows; say('Reuniendo datos… ' + c + ' (' + rows.length + ')');
+    }
+    const n = Object.entries(out.colecciones).map(([k, v]) => k + ': ' + v.length).join(' · ');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' })); a.download = 'respaldo_fichas_' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    say(pill('ok', 'Listo', 'check') + ' Se descargó el respaldo (' + esc(n) + ')');
+  } catch (e) { console.error(e); say(pill('bad', 'Error', 'alert') + ' ' + esc(e.message)); }
+}
 
 /* ----- exportar ----- */
 function descargar(bytes, nombre) {
@@ -466,6 +483,7 @@ document.addEventListener('click', async e => {
     if (a === 'cprueba') { const el = $('#pr'); el.textContent = 'Probando…'; try { el.innerHTML = pill('ok', 'OK', 'check') + ' ' + esc(await store.prueba()); } catch (err) { el.innerHTML = `<div class="err">${esc(err.message)}<br>${esc(err.code || '')}</div>`; } return; }
     if (a === 'expdia') return exportar('dia');
     if (a === 'expmaq') return exportar('maq');
+    if (a === 'expresp') return respaldo();
   } catch (err) { console.error(err); toast('Algo falló: ' + err.message); }
 });
 document.addEventListener('input', e => {
