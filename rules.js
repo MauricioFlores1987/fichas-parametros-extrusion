@@ -33,7 +33,20 @@ export function slotStart(d) {
 export function prevSlot(d) { return slotAt(new Date(slotStart(d).getTime() - 60000)); }
 
 export function median(a) { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
-export function toNum(v) { if (v === null || v === undefined || String(v).trim() === '') return NaN; return parseFloat(String(v).replace(',', '.')); }
+// Limpia lo que escribe el operador: quita "%" y puntos/comas/espacios sobrantes al final.
+export function normNum(v) { let s = String(v ?? '').trim(); if (!s) return ''; s = s.replace(/\s*%$/, '').trim().replace(/[.,;:\s]+$/, ''); return s; }
+export function toNum(v) { const s = normNum(v); if (s === '') return NaN; return parseFloat(s.replace(',', '.')); }
+const _k = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[º°]/g, 'o').replace(/[^a-z0-9]/g, '');
+export const clave = _k;
+// Nombres de material parecidos (mismo nombre, uno contenido en otro, o a 1-2 letras de distancia)
+export function parecidos(a, b) {
+  const x = _k(a), y = _k(b); if (!x || !y) return false; if (x === y) return true;
+  if (Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x))) return true;
+  if (Math.abs(x.length - y.length) > 2 || x.length < 6) return false;
+  const d = []; for (let i = 0; i <= x.length; i++) { d[i] = [i]; } for (let j = 1; j <= y.length; j++) d[0][j] = j;
+  for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+  return d[x.length][y.length] <= (x.length > 10 ? 2 : 1);
+}
 // ¿El valor se aleja de lo habitual en esa máquina y punto? Solo avisa si hay al menos 5 datos previos.
 export function esAnormal(v, hist) {
   const x = toNum(v); if (isNaN(x) || !hist || hist.length < 5) return null;

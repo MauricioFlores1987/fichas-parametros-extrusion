@@ -38,6 +38,16 @@ button{cursor:pointer}
 .bar{background:linear-gradient(135deg,var(--hdr1),var(--hdr2));border-bottom:3px solid var(--yellow);color:#fff;display:flex;align-items:center;gap:10px;padding:12px 16px;min-height:60px}
 .bar h1{font-size:16px;font-weight:800;margin:0;flex:1;line-height:1.2}
 .bar h1 span{display:block;font-size:11px;font-weight:600;opacity:.8}
+.bar h1 span.t1{font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--yellow);opacity:1}
+.brand-mark{background:#fff;border-radius:6px;padding:3px 5px;display:inline-flex;max-width:34vw;flex:none}
+.brand-logo{height:28px;object-fit:contain;max-width:100%}
+@media(max-width:600px){.brand-logo{height:24px}}
+.cover{background:linear-gradient(135deg,var(--hdr1),var(--hdr2));border-bottom:3px solid var(--yellow);color:#fff;text-align:center;padding:26px 20px 22px}
+.cover .brand-mark{display:inline-flex;padding:7px 12px;max-width:80%}
+.cover .brand-logo{height:44px}
+.cover .k{margin-top:14px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--yellow)}
+.cover h1{margin:4px 0 0;font-size:24px;font-weight:800;color:#fff}
+.cover p{margin:6px 0 0;font-size:13px;color:rgba(255,255,255,.8)}
 .ibtn{background:rgba(255,255,255,.12);border:0;color:#fff;width:44px;height:44px;border-radius:10px;display:grid;place-items:center}
 .ibtn:hover{background:rgba(255,255,255,.22)}
 .ibtn:focus-visible{outline-color:var(--yellow)}
@@ -154,3 +164,5 @@ select.in{appearance:auto;padding:0 8px}
 .cellb{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;display:grid;place-items:center;font-weight:700;font-size:12px}
 .ro{opacity:.7}
 .err{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:10px;padding:10px 12px;font-weight:600}
+.bar h1 span.t1{white-space:nowrap}
+@media(max-width:420px){.bar{padding:10px 12px;gap:8px}.brand-logo{height:20px}.brand-mark{padding:3px 4px}.bar h1{font-size:15px}.bar h1 span.t1{font-size:9.5px;letter-spacing:.08em}}

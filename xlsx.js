@@ -1,5 +1,5 @@
 // Exporta al Excel ORIGINAL: toma la plantilla (el libro actual) y solo rellena celdas, sin cambiar diseño.
-import { toNum, dmy } from './rules.js';
+import { toNum, normNum, dmy } from './rules.js';
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const PR = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -34,7 +34,7 @@ class Sheet {
   num(ref, n) { const c = this.cell(ref); if (!c) return; this._clear(c); const v = this.doc.createElementNS(NS, 'v'); v.textContent = String(n); c.appendChild(v); }
   restyle(c, o) { c.setAttribute('s', this.styles.clone(+c.getAttribute('s') || 0, o)); }
   value(ref, v) { // número si lo es, texto si no
-    const n = toNum(v); const raw = String(v).trim();
+    const raw = normNum(v), n = toNum(raw);
     if (!isNaN(n) && /^-?\d+([.,]\d+)?$/.test(raw)) this.num(ref, n); else this.text(ref, raw);
   }
   unmerge(ref) { els(this.doc, 'mergeCell').filter(m => m.getAttribute('ref') === ref).forEach(m => m.remove()); this._cnt(); }

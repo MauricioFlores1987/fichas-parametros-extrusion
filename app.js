@@ -1,9 +1,19 @@
-import { HORARIOS, MOTIVOS, NAVES, MAQS, pad, ymd, dmy, addDays, horarioAt, docFecha, slotAt, prevSlot, esAnormal, toNum, listo, completo, estadoBloque, slug, sha } from './rules.js';
+import { HORARIOS, MOTIVOS, NAVES, MAQS, pad, ymd, dmy, addDays, horarioAt, docFecha, slotAt, prevSlot, esAnormal, toNum, normNum, clave, parecidos, listo, completo, estadoBloque, slug, sha } from './rules.js';
 import { abrirAlmacen } from './store.js';
 import { construirLibro } from './xlsx.js';
 
 const KPI_URL = 'https://mauricioflores1987.github.io/kpi-extrusion-turno3/';
 const COMPUESTOS_DEF = ['HIDRAULICO Virgen', 'San Gris Virgen', 'San Gris 40 PHR Oscuro', 'Colector Virgen', 'San Bco Virgen', 'Conduit Virgen 40 PHR', 'Antiquemante', 'Can Bco (tubo)', 'Can Café (tubo)', 'Manguera c/ Diox', 'Manguera s/ Diox', 'Can Bco (MQ140) F7', 'Can Bco (MQ140) F11', 'Manguera Galactica', 'Manguera Nivel', 'Can Cafe (MQ140)', 'Gris inyección', 'Blanco UV inyección', 'Blanco inyección'];
+const RECICLADOS_DEF = ['Sanitario blanco pulverizado', 'Colector pulverizado', 'Pulverizado conduit', 'Gris oscuro pulverizado', 'Sanitario gris oscuro pulverizado'];
+const PTIPOS = [['nombre', 'Cambiar el nombre'], ['agregar', 'Agregar un punto nuevo'], ['quitar', 'Quitar: no existe o no funciona'], ['noaplica', 'No aplica en esta máquina'], ['otro', 'Otra observación']];
+const PTIPO_TXT = { nombre: 'Cambiar nombre', agregar: 'Agregar punto', quitar: 'Quitar punto', noaplica: 'No aplica', otro: 'Otra observación' };
+const AJUSTES = [
+  { maq: 'E130', op: 'del', label: 'Back pressure inlet 2 (bar)', txt: 'Eliminar «Back pressure inlet 2 (bar)»' },
+  { maq: 'E90', op: 'del', sec: 'Sierra', label: 'Regulador termico horno', txt: 'Eliminar «Regulador termico horno» (en Sierra; se conserva el de Abocardadora)' },
+  { maq: 'E140', op: 'del', label: 'Velocidad Carro (metros/min)', txt: 'Eliminar «Velocidad Carro (metros/min)» (duplicado; queda «Vel. Carro de tiro (m/min)»)' },
+  { maq: 'E150', op: 'delsec', sec: 'Abocardadora', txt: 'Eliminar la sección completa «Abocardadora» (E150 no tiene abocardadora)' },
+  { maq: 'E150', op: 'ren', label: 'Tº Tornillo C-Z6', nuevo: 'T° de adaptación', txt: 'Renombrar «Tº Tornillo C-Z6» → «T° de adaptación»' },
+  { maq: 'E30', op: 'ren', label: 'Blowing [s]', nuevo: 'Blowing 1 [s]', txt: 'Renombrar «Blowing [s]» → «Blowing 1 [s]»' }];
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = {
@@ -44,6 +54,20 @@ async function loadOps(force) {
 }
 const opMap = () => { const m = {}; (OPS || []).forEach(o => { if (o.alias) m[o.name] = o.alias; }); return m; };
 const opName = n => opMap()[n] || n;
+const matShow = n => (CFG && CFG.matAlias && CFG.matAlias[n]) || n;
+const matKey = t => t === 'Compuesto' ? 'compuestos' : 'reciclados';
+const matList = t => (CFG && CFG[matKey(t)]) || (t === 'Compuesto' ? [] : RECICLADOS_DEF);
+async function cfgUpdate(patch) { Object.assign(CFG, patch); await store.update('config', 'main', patch); }
+// Devuelve el nombre oficial del material; si es nuevo lo agrega a la lista (avisa si se parece a otro).
+async function asegurarMaterial(tipo, val) {
+  val = String(val || '').trim().replace(/\s+/g, ' '); if (!val) return val;
+  if (CFG.matAlias && CFG.matAlias[val]) return CFG.matAlias[val];
+  const lista = matList(tipo), ex = lista.find(x => clave(x) === clave(val)); if (ex) return ex;
+  const sim = lista.find(x => parecidos(x, val));
+  if (sim && confirm(`¿«${val}» es el mismo que «${sim}»?\n\nAceptar = sí, es el mismo (usar «${sim}»)\nCancelar = no, es otro distinto (se crea nuevo)`)) return sim;
+  try { const c = await store.get('config', 'main'), cur = (c && c[matKey(tipo)]) || lista; await cfgUpdate({ [matKey(tipo)]: cur.some(x => clave(x) === clave(val)) ? cur : [...cur, val] }); } catch (e) { console.error(e); }
+  return val;
+}
 async function histFor(maq) {
   const c = HIST[maq]; if (c && Date.now() - c.at < 600000) return c.m;
   const from = addDays(ymd(now()), -45), regs = await store.query('registros', [['__id', '>=', `${maq}_${from}`], ['__id', '<=', `${maq}_9999`]]);
@@ -60,7 +84,7 @@ const plantaOk = () => { try { return CFG && localStorage.getItem('fichas_planta
 
 /* ---------- piezas de pantalla ---------- */
 function bar(title, sub, opts = {}) {
-  return `<header class="bar">${opts.back ? `<button class="ibtn" data-a="${opts.back}" aria-label="${opts.backLabel || 'Volver'}">${ic(opts.backIcon || 'back')}</button>` : ''}<h1>${esc(title)}${sub ? `<span>${esc(sub)}</span>` : ''}</h1>
+  return `<header class="bar">${opts.back ? `<button class="ibtn" data-a="${opts.back}" aria-label="${opts.backLabel || 'Volver'}">${ic(opts.backIcon || 'back')}</button>` : ''}<span class="brand-mark"><img class="brand-logo" src="logo.jpg" alt="Logo de la empresa" onerror="this.parentNode.style.display='none'"></span><h1><span class="t1">Planta Extrusión</span>${esc(title)}${sub ? `<span class="t3">${esc(sub)}</span>` : ''}</h1>
   <button class="ibtn" data-a="theme" aria-label="Cambiar entre modo claro y oscuro">${ic(isDark() ? 'sun' : 'moon')}</button></header>`;
 }
 const pill = (k, t, i) => `<span class="pill ${k}">${i ? ic(i) : ''}${esc(t)}</span>`;
@@ -88,7 +112,7 @@ function warnHtml() {
 const identOk = () => S.ident.name.trim() && S.ident.t && S.ident.h;
 function vIdent() {
   const I = S.ident, names = (OPS || []).filter(o => !o.alias).map(o => o.name);
-  return bar('Fichas de Parámetros', 'Antes de empezar', { back: 'panel', backIcon: 'grid', backLabel: 'Ir al Panel de Planta' }) + `<main><div><h2>¿Quién registra hoy?</h2><div class="muted sm">Se pide una vez al empezar tu turno de trabajo y vale para todas las máquinas que registres.</div></div>
+  return `<header class="cover"><span class="brand-mark"><img class="brand-logo" src="logo.jpg" alt="Logo de la empresa" onerror="this.parentNode.style.display='none'"></span><div class="k">Planta Extrusión</div><h1>Fichas de Parámetros</h1><p>Registro de parámetros de proceso por máquina</p><div class="row" style="justify-content:center;margin-top:12px"><button class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.5)" data-a="panel">${ic('grid')} Panel de Planta</button><button class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.5)" data-a="theme">${ic(isDark() ? 'sun' : 'moon')}</button></div></header><main><div><h2>¿Quién registra hoy?</h2><div class="muted sm">Se pide una vez al empezar tu turno de trabajo y vale para todas las máquinas que registres.</div></div>
   <div class="card"><label class="f2" style="margin-top:0" for="idn">Tu nombre</label><input class="in" id="idn" list="ops" autocomplete="off" placeholder="Escribe o elige" value="${esc(I.name)}"><datalist id="ops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
   <div class="muted sm" style="margin-top:4px">Si tu nombre no aparece, escríbelo: queda agregado a la lista.</div>
   ${plantaOk() ? '' : `<label class="f2" for="idc">Código de planta</label><input class="in" id="idc" autocomplete="off" placeholder="Solo la primera vez en este celular" value="${esc(I.code)}">`}
@@ -153,7 +177,7 @@ async function abrirReg(maq) {
     const [ex, doc, hist] = await Promise.all([store.get('registros', id), store.query('registros', [['maq', '==', maq], ['fecha', '==', fecha]]), histFor(maq)]);
     const vals = {}; if (ex) (ex.puntos || []).forEach(p => vals[p.k] = { v: p.v, na: !!p.na });
     const ro = !!ex && opName(ex.operador) !== opName(S.ses.n) && !S.jefe;
-    S.form = { maq, fecha, id, cat, ex, doc, hist, ro, estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', codigo: ex ? ex.codigo || '' : '', mpTipo: ex ? ex.mpTipo || '' : '', mpDetalle: ex ? ex.mpDetalle || '' : '', obs: ex ? ex.obs || '' : '', vals, open: { 0: true }, anom: {}, prop: null, histOpen: false };
+    S.form = { maq, fecha, id, cat, ex, doc, hist, ro, estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', codigo: ex ? ex.codigo || '' : '', mpTipo: ex ? ex.mpTipo || '' : '', mpDetalle: ex ? matShow(ex.mpDetalle || '') : '', obs: ex ? ex.obs || '' : '', vals, open: { 0: true }, anom: {}, prop: null, histOpen: false };
     S.view = 'reg';
   } catch (e) { toast('No se pudo abrir: ' + e.message); }
   S.busy = false; paint();
@@ -168,6 +192,39 @@ function cambioMsg(f) {
   const otros = [...new Set(f.doc.filter(r => r.id !== f.id && r.estado !== 'stop' && r.codigo).map(r => r.codigo))].filter(c => c !== f.codigo);
   return otros.length ? `<div class="note" style="margin-top:8px"><b>Cambio de producto.</b> Otro turno de este día corrió ${esc(otros.join(', '))}. Queda en el mismo documento, marcado así.</div>` : '';
 }
+function propBox(p, f) {
+  const t = f.propT || '';
+  let h = `<div class="prop"><div class="sm"><b>Proponer al jefe sobre «${esc(p.label)}»</b><br>Queda pendiente hasta que el jefe lo apruebe.</div><div class="row wrap" style="margin-top:6px">${PTIPOS.map(x => `<button class="chip" data-a="propT" data-v="${x[0]}" aria-pressed="${t === x[0]}">${x[1]}</button>`).join('')}</div>`;
+  if (t === 'nombre') h += `<label class="f2" for="pnom">Nombre correcto del punto</label><input class="in" id="pnom" value="${esc(f.pnom || '')}">`;
+  if (t === 'agregar') h += `<label class="f2" for="pnom">Nombre y unidad del punto nuevo (quedará después de «${esc(p.label)}»)</label><input class="in" id="pnom" value="${esc(f.pnom || '')}" placeholder="Ej. Temp. zona 5 (°C)">`;
+  if (t === 'quitar') h += `<label class="f2" for="ptxt">¿Por qué se debe quitar? (no existe, no funciona…)</label><input class="in" id="ptxt" value="${esc(f.ptxt || '')}">`;
+  if (t === 'noaplica') h += '<div class="muted sm" style="margin-top:6px">Este punto no se mide nunca en esta máquina.</div>';
+  if (t === 'otro') h += `<label class="f2" for="ptxt">Tu observación</label><textarea class="in" id="ptxt">${esc(f.ptxt || '')}</textarea>`;
+  if (t) h += `<button class="btn sm" style="margin-top:8px" data-a="propEnv" data-k="${p.k}">Enviar al jefe</button>`;
+  return h + '</div>';
+}
+function propCard(p, conMaq) {
+  const antigua = !p.v, tipo = p.tipo, id = esc(p.id);
+  let det = '', acc = '';
+  if (tipo === 'nombre' || tipo === 'agregar') {
+    det = `${antigua ? 'Nombre nuevo (texto libre) → ' : (tipo === 'agregar' ? 'Punto nuevo después de este → ' : 'Nombre nuevo → ')}«${esc(p.nuevo)}»`;
+    acc = `<label class="f2" for="pn_${id}">${tipo === 'agregar' ? 'Nombre con el que se creará (puedes corregirlo)' : 'Nombre final (puedes corregirlo antes de aprobar)'}</label><input class="in" id="pn_${id}" value="${esc(p.nuevo)}"><div class="row" style="margin-top:6px"><button class="btn sm" data-a="pap" data-id="${id}">Aprobar</button><button class="btn ghost sm" data-a="pre" data-id="${id}">Rechazar</button></div>`;
+  } else {
+    det = tipo === 'noaplica' ? 'No aplica nunca en esta máquina' : tipo === 'quitar' ? `Quitar el punto (no existe / no funciona)${p.texto ? ': ' + esc(p.texto) : ''}` : `Observación: ${esc(p.texto || p.nuevo || '')}`;
+    acc = `<div class="row" style="margin-top:6px"><button class="btn sm" data-a="pap" data-id="${id}">${tipo === 'quitar' ? 'Eliminar el punto' : tipo === 'noaplica' ? 'Marcar «No aplica»' : 'Marcar como revisada'}</button><button class="btn ghost sm" data-a="pre" data-id="${id}">Rechazar</button></div>`;
+  }
+  return `<div style="padding:10px 0;border-top:1px solid var(--line)"><b>${conMaq ? esc(p.maq) + ' · ' : ''}${esc(p.label)}</b>${antigua ? ' <span class="pill mut">propuesta antigua</span>' : ''}<div class="muted sm">${esc(opName(p.by))} · ${PTIPO_TXT[tipo] || tipo} · ${det}</div>${acc}</div>`;
+}
+const findProp = id => ((S.jdata && (S.jdata.props || S.jdata.all)) || []).find(q => q.id === id);
+async function aplicarProp(p, nombre) {
+  if (!['nombre', 'agregar', 'quitar', 'noaplica'].includes(p.tipo)) return;
+  delete CATS[p.maq]; const cat = await getCatalogo(p.maq), i = cat.puntos.findIndex(q => q.k === p.k), pt = cat.puntos[i];
+  if (p.tipo === 'nombre') { if (!pt) throw new Error('Ese punto ya no existe en el catálogo'); pt.label = nombre; pt.xl = ''; }
+  else if (p.tipo === 'agregar') { const sec = pt ? pt.sec : (cat.puntos[cat.puntos.length - 1] || {}).sec; cat.puntos.splice(i >= 0 ? i + 1 : cat.puntos.length, 0, { k: 'n' + Date.now().toString(36), sec, label: nombre, xl: '', estado: 'vigente' }); }
+  else if (p.tipo === 'quitar') { if (pt) cat.puntos.splice(i, 1); }
+  else if (p.tipo === 'noaplica') { if (pt) pt.estado = 'noaplica'; }
+  await saveCat(cat, p.maq);
+}
 function vReg() {
   const f = S.form, ro = f.ro ? 'disabled' : '';
   let h = bar('Registrar ' + f.maq, `${NAVES.find(n => n.ms.includes(f.maq)).n} · Turno ${S.ses.t} · ${S.ses.h}`, { back: 'hoy', backLabel: 'Volver al tablero' }) + '<main>';
@@ -180,16 +237,14 @@ function vReg() {
   }
   h += `<div class="card"><label class="f2" style="margin-top:0" for="cod">Código de producto</label><input class="in" id="cod" ${ro} inputmode="numeric" placeholder="Ej. 50573" value="${esc(f.codigo)}" autocomplete="off"><div id="codmsg" class="sm" style="margin-top:6px">${codMsg(f.codigo)}</div><div id="cambio">${cambioMsg(f)}</div>
   <label class="f2">Materia prima</label><div class="seg" role="group" aria-label="Tipo de materia prima">${['Compuesto', 'Reciclado'].map(t => `<button data-a="mpt" data-v="${t}" ${ro} aria-pressed="${f.mpTipo === t}">${t}</button>`).join('')}</div>`;
-  if (f.mpTipo === 'Compuesto') h += `<label class="f2" for="mpd">¿Qué compuesto es?</label><select class="in" id="mpd" ${ro}><option value="">Elegir…</option>${(CFG.compuestos || []).map(c => `<option ${f.mpDetalle === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
-  if (f.mpTipo === 'Reciclado') { let rc = []; try { rc = JSON.parse(localStorage.getItem('fichas_reciclados')) || []; } catch (e) { }
-    h += `<label class="f2" for="mpd">¿Qué tipo de reciclado es?</label><input class="in" id="mpd" ${ro} list="rcl" placeholder="Ej. pulverizado, compuesto rechazado…" value="${esc(f.mpDetalle)}" autocomplete="off"><datalist id="rcl">${rc.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`; }
+  if (f.mpTipo) h += `<label class="f2" for="mpd">${f.mpTipo === 'Compuesto' ? '¿Qué compuesto es?' : '¿Qué tipo de reciclado es?'}</label><input class="in" id="mpd" ${ro} list="mpl" placeholder="Toca para elegir de la lista o escribe uno" value="${esc(f.mpDetalle)}" autocomplete="off"><datalist id="mpl">${matList(f.mpTipo).map(x => `<option value="${esc(x)}">`).join('')}</datalist><div class="muted sm" style="margin-top:4px">Si no está en la lista, escríbelo: queda agregado para todos.</div>`;
   h += `<button class="btn ghost full sm" style="margin-top:12px" data-a="hist" ${PROD[f.codigo] ? '' : 'disabled style="opacity:.5;margin-top:12px"'}>${ic('search')} Última vez que corrió este producto</button><div id="histp">${f.histOpen && PROD[f.codigo] ? '<div class="note" style="margin-top:8px">Buscando…</div>' : ''}</div></div>`;
   grupos(f.cat).forEach((g, gi) => {
     const k0 = g.items, ready = k0.filter(p => { const x = f.vals[p.k]; return x && (x.na || String(x.v || '').trim() !== ''); }).length, o = f.open[gi];
     h += `<div class="acc"><button data-a="sec" data-v="${gi}" aria-expanded="${!!o}"><span>${esc(g.sec)}</span><span class="pill ${ready === k0.length ? 'ok' : 'mut'}" id="cnt_${gi}">${ready} de ${k0.length}</span></button>`;
     if (o) { h += '<div class="body">'; g.items.forEach(p => { const x = f.vals[p.k] || {}, na = !!x.na;
       h += `<div class="fld${na ? ' isna' : ''}"><span class="lb">${esc(p.label)}</span><input class="in" data-k="${p.k}" ${ro || (na ? 'disabled' : '')} inputmode="decimal" placeholder="—" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}"><button class="na" ${ro} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>
-      ${f.prop === p.k ? `<div class="prop"><div class="sm"><b>Proponer al jefe</b> (queda pendiente hasta que lo apruebe)</div><input class="in" id="pnom" placeholder="Nombre correcto del punto (si está mal escrito)"><div class="row"><button class="btn sm" data-a="propNom" data-k="${p.k}">Enviar nombre nuevo</button><button class="btn sec sm" data-a="propNA" data-k="${p.k}">No aplica nunca en esta máquina</button></div></div>` : ''}</div>`; }); h += '</div>'; }
+      ${f.prop === p.k ? propBox(p, f) : ''}</div>`; }); h += '</div>'; }
     h += '</div>'; });
   h += `<div class="card"><label class="f2" style="margin-top:0" for="obs">Observaciones</label><textarea class="in" id="obs" ${ro} placeholder="Opcional">${esc(f.obs)}</textarea></div>`;
   const c = formCounts(f);
@@ -203,15 +258,15 @@ async function guardarReg() {
   const f = S.form; if (!f || f.ro) return;
   if (f.estado === 'stop' && !f.motivo) return toast('Elige el motivo de la detención');
   if (f.estado === 'prod' && f.codigo && !PROD[f.codigo]) return toast('Ese código no existe en la base de productos');
+  if (f.estado === 'prod' && f.mpTipo && f.mpDetalle.trim()) f.mpDetalle = await asegurarMaterial(f.mpTipo, f.mpDetalle);
   const t = iso(), vig = f.cat.puntos.filter(p => p.estado === 'vigente');
   const reg = { id: f.id, maq: f.maq, fecha: f.fecha, turno: S.ses.t, horario: S.ses.h, operador: f.ex ? f.ex.operador : S.ses.n, estado: f.estado, motivo: f.estado === 'stop' ? f.motivo : '', codigo: f.estado === 'prod' ? f.codigo : '', producto: f.estado === 'prod' ? (PROD[f.codigo] || '') : '',
-    mpTipo: f.estado === 'prod' ? f.mpTipo : '', mpDetalle: f.estado === 'prod' ? f.mpDetalle : '', obs: f.obs, puntos: f.estado === 'prod' ? vig.map(p => { const x = f.vals[p.k] || {}; return { k: p.k, sec: p.sec, label: p.label, v: x.na ? '' : String(x.v ?? ''), na: !!x.na }; }) : [],
+    mpTipo: f.estado === 'prod' ? f.mpTipo : '', mpDetalle: f.estado === 'prod' ? f.mpDetalle : '', obs: f.obs, puntos: f.estado === 'prod' ? vig.map(p => { const x = f.vals[p.k] || {}; return { k: p.k, sec: p.sec, label: p.label, v: x.na ? '' : normNum(x.v), na: !!x.na }; }) : [],
     creado: f.ex ? f.ex.creado : t, actualizado: t, hist: (f.ex ? (f.ex.hist || []).concat([{ at: t, by: S.ses.n }]) : []).slice(-10) };
   reg.completo = completo(reg); reg.nPuntos = reg.puntos.length; reg.nListos = reg.puntos.filter(listo).length;
   S.busy = true; paint();
   try {
     const r = await guardar(store.set('registros', reg.id, reg));
-    if (reg.mpTipo === 'Reciclado' && reg.mpDetalle.trim()) { try { const l = JSON.parse(localStorage.getItem('fichas_reciclados')) || []; if (!l.includes(reg.mpDetalle.trim())) { l.push(reg.mpDetalle.trim()); localStorage.setItem('fichas_reciclados', JSON.stringify(l.slice(-40))); } } catch (e) { } }
     delete HIST[f.maq];
     store.get('operadores', slug(S.ses.n)).then(async o => { o = o || { name: S.ses.n }; const rec = (o.recent || []).filter(e => e.id !== reg.id); rec.push({ id: reg.id, f: reg.fecha, ok: reg.completo }); o.recent = rec.slice(-60); o.turno = S.ses.t; await store.set('operadores', slug(S.ses.n), o); OPS_AT = 0; }).catch(() => { });
     toast(r === 'pend' ? 'Guardado en el celular; se enviará cuando haya señal' : reg.completo ? 'Registro completo guardado' : `Guardado como incompleto: ${reg.nListos} de ${reg.nPuntos} puntos`);
@@ -232,7 +287,7 @@ function vCons() {
   h += `<div class="muted sm"><b>${esc(PROD[c.cod] || c.cod)}</b></div><div class="sub" role="group" aria-label="Filtrar por turno">${[['todos', 'Todos'], ['1', 'Turno 1'], ['2', 'Turno 2'], ['3', 'Turno 3']].map(t => `<button class="chip" data-a="ct" data-v="${t[0]}" aria-pressed="${c.t === t[0]}">${t[1]}</button>`).join('')}</div>`;
   const RF = c.regs.filter(r => r.estado !== 'stop' && (c.t === 'todos' || r.turno === c.t)).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.turno.localeCompare(a.turno)).slice(0, 6);
   if (!RF.length) return h + `<div class="note">No hay registros de ${c.t === 'todos' ? 'ese producto' : 'ese turno'} en ${c.m}. Es la primera vez que se corre aquí o aún no se ha registrado.</div></main>`;
-  h += `<div class="card"><h3>Últimos registros</h3>${RF.map(r => `<div class="row sp" style="padding:8px 0;border-top:1px solid var(--line)"><span><b>${dmy(r.fecha)}</b><br><span class="muted sm">Turno ${r.turno} · ${r.horario} · ${esc(opName(r.operador))}</span></span>${pill('mut', r.mpTipo ? r.mpTipo + (r.mpDetalle ? ': ' + r.mpDetalle : '') : '—')}</div>`).join('')}</div>`;
+  h += `<div class="card"><h3>Últimos registros</h3>${RF.map(r => `<div class="row sp" style="padding:8px 0;border-top:1px solid var(--line)"><span><b>${dmy(r.fecha)}</b><br><span class="muted sm">Turno ${r.turno} · ${r.horario} · ${esc(opName(r.operador))}</span></span>${pill('mut', r.mpTipo ? r.mpTipo + (r.mpDetalle ? ': ' + matShow(r.mpDetalle) : '') : '—')}</div>`).join('')}</div>`;
   const keys = [], seen = {}; RF.forEach(r => (r.puntos || []).forEach(p => { if (!seen[p.k]) { seen[p.k] = p; keys.push(p); } }));
   h += `<div class="scroll"><table class="tbl"><thead><tr><th>Punto</th>${RF.map(r => `<th>${dmy(r.fecha).slice(0, 5)} · T${r.turno}</th>`).join('')}</tr></thead><tbody>`;
   let sec = null; keys.forEach(p => { if (p.sec !== sec) { sec = p.sec; h += `<tr><th colspan="${RF.length + 1}" style="background:var(--navy-tint)">${esc(sec)}</th></tr>`; }
@@ -247,11 +302,79 @@ async function consultar(cod) {
 }
 
 /* ----- jefe ----- */
+function matCard(t) {
+  const L = matList(t), tt = t === 'Compuesto' ? 'Compuestos' : 'Reciclados';
+  return `<div class="card"><h3>${tt} disponibles</h3><div class="muted sm" style="margin:2px 0 8px">Es la lista que ve el operador. Los operadores pueden agregar nuevos al registrar; aquí los ordenas.</div>${L.map((c, i) => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(c)}</span><span class="row"><button class="btn ghost sm" data-a="mren" data-t="${t}" data-i="${i}">Renombrar</button><button class="btn ghost sm" style="color:var(--bad)" data-a="mdel" data-t="${t}" data-i="${i}">Eliminar</button></span></div>`).join('')}<div class="row" style="margin-top:8px"><input class="in" id="nm_${t}" placeholder="Nuevo ${t === 'Compuesto' ? 'compuesto' : 'reciclado'}"><button class="btn sm" data-a="madd" data-t="${t}">Agregar</button></div></div>`;
+}
+function dupPairs() {
+  const out = [];
+  ['Compuesto', 'Reciclado'].forEach(t => { const L = matList(t); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (parecidos(L[i], L[j])) out.push({ t, a: L[i], b: L[j] }); });
+  return out;
+}
+function dupCard() {
+  if (!S.dup) return `<div class="card"><h3>Revisar duplicados</h3><div class="muted sm" style="margin:2px 0 8px">Busca nombres de materiales que parecen el mismo (mayúsculas, tildes, letras de más).</div><button class="btn sec full" data-a="mdup">Buscar duplicados</button></div>`;
+  const P = dupPairs();
+  return `<div class="card"><h3>Posibles duplicados</h3>${P.length ? P.map((p, n) => `<div style="padding:8px 0;border-top:1px solid var(--line)"><span class="pill mut">${p.t}</span> <b>${esc(p.a)}</b> ≈ <b>${esc(p.b)}</b><div class="row wrap" style="margin-top:6px"><button class="btn sm" data-a="mfus" data-n="${n}" data-keep="a">Dejar «${esc(p.a)}»</button><button class="btn sm" data-a="mfus" data-n="${n}" data-keep="b">Dejar «${esc(p.b)}»</button></div></div>`).join('') + '<div class="muted sm" style="margin-top:6px">Al fusionar, los registros antiguos se muestran con el nombre que dejes.</div>' : '<div class="muted sm" style="margin-top:6px">No se encontraron duplicados.</div>'}<button class="btn ghost sm" style="margin-top:8px" data-a="mdupx">Cerrar</button></div>`;
+}
+function ajustesCard() {
+  const A = S.aj;
+  let h = `<div class="card"><h3>Ajustes acordados (versión 1.1)</h3><div class="muted sm" style="margin:2px 0 8px">Aplica de una vez los cambios de catálogo acordados. Se puede repetir sin riesgo: lo ya aplicado se omite. Haz antes un respaldo (pestaña Exportar).</div>`;
+  if (!A) return h + '<button class="btn sec full" data-a="ajver">Ver qué se aplicaría</button></div>';
+  if (A.busy) return h + '<div class="note">Trabajando…</div></div>';
+  h += A.plan.map(x => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span class="sm"><b>${x.a.maq}</b> · ${esc(x.a.txt)}</span>${pill(x.st === 'pend' ? 'warn' : x.st === 'ya' ? 'ok' : 'bad', x.st === 'pend' ? (x.n > 1 ? x.n + ' puntos' : 'Por aplicar') : x.st === 'ya' ? 'Ya aplicado' : 'No encontrado')}</span></div>`).join('');
+  const n = A.plan.filter(x => x.st === 'pend').length;
+  return h + `${A.msg ? `<div class="note" style="margin-top:8px">${A.msg}</div>` : ''}<div class="row" style="margin-top:8px"><button class="btn" data-a="ajok" ${n ? '' : 'disabled style="opacity:.5"'}>Aplicar ${n} ajuste${n === 1 ? '' : 's'}</button><button class="btn ghost" data-a="ajx">Cerrar</button></div></div>`;
+}
+async function planAjustes() {
+  const plan = [];
+  for (const a of AJUSTES) {
+    delete CATS[a.maq]; const cat = await getCatalogo(a.maq), P = cat.puntos; let pts = [], st = 'ya';
+    if (a.op === 'del') pts = P.filter(p => clave(p.label) === clave(a.label) && (!a.sec || clave(p.sec) === clave(a.sec)));
+    else if (a.op === 'delsec') pts = P.filter(p => clave(p.sec) === clave(a.sec));
+    else if (a.op === 'ren') { pts = P.filter(p => clave(p.label) === clave(a.label)); if (!pts.length && !P.some(p => clave(p.label) === clave(a.nuevo))) st = 'nf'; }
+    if (pts.length) st = 'pend';
+    plan.push({ a, st, n: pts.length, ks: pts.map(p => p.k) });
+  }
+  return plan;
+}
+async function aplicarAjustes() {
+  const plan = S.aj.plan.filter(x => x.st === 'pend'), porMaq = {};
+  plan.forEach(x => (porMaq[x.a.maq] = porMaq[x.a.maq] || []).push(x));
+  const kRes = {}; let hechos = 0;
+  for (const maq of Object.keys(porMaq)) {
+    delete CATS[maq]; const cat = await getCatalogo(maq);
+    for (const x of porMaq[maq]) {
+      if (x.a.op === 'ren') cat.puntos.filter(p => x.ks.includes(p.k)).forEach(p => { p.label = x.a.nuevo; p.xl = ''; });
+      else cat.puntos = cat.puntos.filter(p => !x.ks.includes(p.k));
+      (kRes[maq] = kRes[maq] || []).push(...x.ks); hechos++;
+    }
+    await saveCat(cat, maq);
+  }
+  let res = 0;
+  for (const maq of Object.keys(kRes)) {
+    const props = (await store.query('propuestas', [['maq', '==', maq]])).filter(p => p.estado === 'pend' && kRes[maq].includes(p.k));
+    for (const p of props) { await store.update('propuestas', p.id, { estado: 'ok', resuelta: iso(), por: 'Ajustes acordados' }); res++; }
+  }
+  return { hechos, res };
+}
+function xlsxSimple(nombreHoja, filas, anchos) {
+  const JS = globalThis.JSZip, z = new JS(), x = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const col = i => String.fromCharCode(65 + i);
+  const rows = filas.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => `<c r="${col(ci)}${ri + 1}" t="inlineStr"${ri === 0 ? ' s="1"' : ''}><is><t xml:space="preserve">${x(v)}</t></is></c>`).join('')}</row>`).join('');
+  z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+  z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${x(nombreHoja)}" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+  z.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  z.file('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>');
+  z.file('xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${(anchos || []).map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData></worksheet>`);
+  return z.generateAsync({ type: 'uint8array' });
+}
+
 function vJefe() {
   let h = bar('Panel del jefe', 'Cumplimiento, catálogo y exportación', { back: 'panel', backIcon: 'grid', backLabel: 'Ir al Panel de Planta' }) + '<main>';
   if (!S.jefe) return h + `<div class="card" style="text-align:center"><h2>Ingresa tu PIN</h2><div class="muted sm" style="margin-bottom:6px">Un PIN compartido por los tres jefes.</div><label class="f2" for="jn">Tu nombre</label><input class="in" id="jn" autocomplete="off" placeholder="Para dejar registro de lo que apruebas">
   <label class="f2" for="jp">PIN</label><input class="in" id="jp" type="password" inputmode="numeric" autocomplete="off"></div>${S.setupErr ? `<div class="err">${esc(S.setupErr)}</div>` : ''}<button class="btn full" data-a="jgo">Entrar</button></main>`;
-  h += `<div class="row sp"><span class="sm muted">Jefe: <b>${esc(S.jefe.name)}</b></span><button class="btn ghost sm" data-a="jout">Salir</button></div><div class="tabs">${[['cump', 'Cumplimiento'], ['cat', 'Catálogo'], ['ope', 'Operadores'], ['cfg', 'Ajustes'], ['exp', 'Exportar']].map(t => `<button class="chip" data-a="jt" data-v="${t[0]}" aria-pressed="${S.jtab === t[0]}">${t[1]}</button>`).join('')}</div>`;
+  h += `<div class="row sp"><span class="sm muted">Jefe: <b>${esc(S.jefe.name)}</b></span><button class="btn ghost sm" data-a="jout">Salir</button></div><div class="tabs">${[['cump', 'Cumplimiento'], ['pend', 'Pendientes'], ['cat', 'Catálogo'], ['ope', 'Operadores'], ['cfg', 'Ajustes'], ['exp', 'Exportar']].map(t => `<button class="chip" data-a="jt" data-v="${t[0]}" aria-pressed="${S.jtab === t[0]}">${t[1]}</button>`).join('')}</div>`;
   const d = S.jdata;
   if (S.jtab === 'cump') {
     h += `<div class="card"><label class="f2" style="margin-top:0" for="jfecha">Documento (fecha)</label><input class="in" id="jfecha" type="date" value="${S.jf.fecha}"></div>`;
@@ -266,27 +389,36 @@ function vJefe() {
     const cs = constancia();
     h += `<div class="card"><h3>Constancia (últimos 7 días)</h3>${cs.length ? `<table class="tbl"><thead><tr><th>Operador</th><th>Completos</th><th>Total</th></tr></thead><tbody>${cs.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${r.ok}</td><td class="n">${r.total}</td></tr>`).join('')}</tbody></table>` : '<div class="muted sm">Sin registros esta semana.</div>'}</div>`;
   }
+  if (S.jtab === 'pend') {
+    if (!d || d.tab !== 'pend') return h + '<div class="note">Cargando…</div></main>';
+    const all = d.all.slice().sort((a, b) => a.maq.localeCompare(b.maq) || String(a.at).localeCompare(String(b.at)));
+    h += `<div class="card"><div class="row sp"><div><h3>Pendientes de todas las máquinas</h3><div class="muted sm">${all.length} propuesta${all.length === 1 ? '' : 's'} por resolver</div></div><button class="btn sec sm" data-a="pexp">${ic('dl')} Exportar a Excel</button></div><div id="pxmsg" class="sm"></div>${all.length ? all.map(p => propCard(p, true)).join('') : '<div class="muted sm" style="margin-top:8px">No hay propuestas pendientes.</div>'}</div>`;
+  }
   if (S.jtab === 'cat') {
     h += `<div class="card"><label class="f2" style="margin-top:0" for="jm">Máquina</label><select class="in" id="jm">${MAQS.map(m => `<option ${m === S.jf.maq ? 'selected' : ''}>${m}</option>`).join('')}</select></div>`;
     if (!d || d.tab !== 'cat') return h + '<div class="note">Cargando…</div></main>';
     const cat = d.cat;
-    h += `<div class="card"><h3>Solicitudes pendientes</h3>${d.props.length ? d.props.map(p => `<div style="padding:10px 0;border-top:1px solid var(--line)"><b>${esc(p.label)}</b><div class="muted sm">${esc(opName(p.by))} propone: ${p.tipo === 'noaplica' ? 'No aplica nunca' : 'Nombre nuevo → «' + esc(p.nuevo) + '»'}</div><div class="row" style="margin-top:6px"><button class="btn sm" data-a="pap" data-id="${p.id}">Aprobar</button><button class="btn ghost sm" data-a="pre" data-id="${p.id}">Rechazar</button></div></div>`).join('') : '<div class="muted sm">No hay solicitudes.</div>'}</div>`;
+    h += `<div class="card"><h3>Solicitudes pendientes de ${S.jf.maq}</h3>${d.props.length ? d.props.map(p => propCard(p, false)).join('') : '<div class="muted sm">No hay solicitudes.</div>'}</div>`;
     h += `<div class="card"><div class="row sp"><div><h3>Puntos de ${S.jf.maq}</h3><div class="muted sm">${cat.puntos.filter(p => p.estado === 'vigente').length} vigentes · revisión ${cat.rev || 0}${cat.upd ? ' · actualizado ' + dmy(cat.upd.slice(0, 10)) : ''}</div></div></div>`;
-    cat.puntos.forEach(p => { h += `<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row sp"><span><b>${esc(p.label)}</b><br><span class="muted sm">${esc(p.sec)}</span></span>${pill(p.estado === 'vigente' ? 'ok' : p.estado === 'noaplica' ? 'warn' : 'bad', p.estado === 'vigente' ? 'Vigente' : p.estado === 'noaplica' ? 'No aplica' : 'Retirado')}</div>
-      <div class="row" style="margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="vigente">Vigente</button><button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="noaplica">No aplica</button><button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="retirado">Retirar</button><button class="btn ghost sm" data-a="cren" data-k="${p.k}">Renombrar</button></div>${S.modal && S.modal.t === 'ren' && S.modal.k === p.k ? `<div class="row" style="margin-top:6px"><input class="in" id="rnom" value="${esc(p.label)}"><button class="btn sm" data-a="crenOk" data-k="${p.k}">Guardar</button></div>` : ''}</div>`; });
-    const secs = [...new Set(cat.puntos.map(p => p.sec))];
+    const secs = [...new Set(cat.puntos.map(p => p.sec))]; let last = null;
+    cat.puntos.forEach(p => {
+      if (p.sec !== last) { last = p.sec; h += `<div class="row sp" style="margin-top:12px;padding:8px 10px;background:var(--navy-tint);border-radius:8px"><b>${esc(p.sec)}</b><button class="btn ghost sm" data-a="cdels" data-s="${secs.indexOf(p.sec)}">Eliminar sección</button></div>`; }
+      const ret = p.estado === 'retirado';
+      h += `<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row sp"><span><b>${esc(p.label)}</b></span>${pill(p.estado === 'vigente' ? 'ok' : p.estado === 'noaplica' ? 'warn' : 'bad', p.estado === 'vigente' ? 'Vigente' : p.estado === 'noaplica' ? 'No aplica' : 'Retirado')}</div>
+      <div class="row" style="margin-top:6px;flex-wrap:wrap">${ret ? '' : `<button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="vigente">Vigente</button><button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="noaplica">No aplica</button><button class="btn ghost sm" data-a="cren" data-k="${p.k}">Renombrar</button>`}<button class="btn ghost sm" style="color:var(--bad)" data-a="cdelp" data-k="${p.k}">Eliminar</button></div>${S.modal && S.modal.t === 'ren' && S.modal.k === p.k ? `<div class="row" style="margin-top:6px"><input class="in" id="rnom" value="${esc(p.label)}"><button class="btn sm" data-a="crenOk" data-k="${p.k}">Guardar</button></div>` : ''}</div>`;
+    });
     h += `<div style="padding-top:10px;border-top:1px solid var(--line)"><h3>Agregar punto nuevo</h3><label class="f2" for="nsec">Sección</label><select class="in" id="nsec">${secs.map(s => `<option>${esc(s)}</option>`).join('')}</select><label class="f2" for="nlab">Nombre y unidad</label><input class="in" id="nlab" placeholder="Ej. Temp. zona 5 (°C)"><button class="btn full" style="margin-top:8px" data-a="cadd">${ic('plus')} Agregar punto</button></div></div>`;
   }
   if (S.jtab === 'ope') {
     const ops = (OPS || []); const mains = ops.filter(o => !o.alias);
-    h += `<div class="card"><h3>Operadores</h3><div class="muted sm" style="margin:2px 0 8px">La lista se llena sola al registrarse. Aquí se fusionan los nombres duplicados.</div>${mains.map(o => `<div class="row sp" style="padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(o.name)}</b><br><span class="muted sm">${(o.recent || []).length} registros recientes${ops.filter(x => x.alias === o.name).length ? ' · fusionado con ' + ops.filter(x => x.alias === o.name).map(x => esc(x.name)).join(', ') : ''}</span></span></div>`).join('') || '<div class="muted sm">Aún no hay operadores.</div>'}</div>
+    h += `<div class="card"><h3>Operadores</h3><div class="muted sm" style="margin:2px 0 8px">La lista se llena sola al registrarse. Aquí se fusionan los nombres duplicados.</div>${mains.map(o => `<div class="row sp" style="padding:8px 0;border-top:1px solid var(--line)"><span><b>${esc(o.name)}</b><br><span class="muted sm">${(o.recent || []).length} registros recientes${ops.filter(x => x.alias === o.name).length ? ' · fusionado con ' + ops.filter(x => x.alias === o.name).map(x => esc(x.name)).join(', ') : ''}</span></span><button class="btn ghost sm" style="color:var(--bad)" data-a="opdel" data-n="${esc(o.name)}">Eliminar</button></div>`).join('') || '<div class="muted sm">Aún no hay operadores.</div>'}</div>
     <div class="card"><h3>Fusionar duplicado</h3><label class="f2" for="fa">Nombre duplicado (se reemplaza)</label><select class="in" id="fa"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><label class="f2" for="fb">Nombre correcto (se conserva)</label><select class="in" id="fb"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><button class="btn full" style="margin-top:8px" data-a="fusion">Fusionar</button></div>`;
   }
   if (S.jtab === 'cfg') {
-    h += `<div class="card"><h3>Compuestos disponibles</h3><div class="muted sm" style="margin:2px 0 8px">Es la lista que ve el operador al elegir «Compuesto».</div>${(CFG.compuestos || []).map((c, i) => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(c)}</span><button class="btn ghost sm" data-a="cdel" data-i="${i}">Quitar</button></div>`).join('')}<div class="row" style="margin-top:8px"><input class="in" id="ncomp" placeholder="Nuevo compuesto"><button class="btn sm" data-a="cdadd">Agregar</button></div></div>
-    <div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
+    h += matCard('Compuesto') + matCard('Reciclado') + dupCard() + ajustesCard();
+    h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.1</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -301,6 +433,7 @@ async function cargarJ() {
   try {
     if (t === 'cump') { const [regs, just] = await Promise.all([store.query('registros', [['fecha', '==', S.jf.fecha]]), store.query('justif', [['fecha', '==', S.jf.fecha]])]); await loadOps(); S.jdata = { tab: 'cump', regs, just }; }
     if (t === 'cat') { const maq = S.jf.maq; delete CATS[maq]; const [cat, props] = await Promise.all([getCatalogo(maq), store.query('propuestas', [['maq', '==', maq]])]); await loadOps(); S.jdata = { tab: 'cat', cat, props: props.filter(p => p.estado === 'pend') }; }
+    if (t === 'pend') { const all = (await store.list('propuestas')).filter(p => p.estado === 'pend'); await loadOps(); S.jdata = { tab: 'pend', all }; }
     if (t === 'ope') await loadOps(true);
   } catch (e) { toast('No se pudo cargar: ' + e.message); }
   paint();
@@ -328,11 +461,16 @@ function descargar(bytes, nombre) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
 async function specDoc(maq, fecha, regsDoc) {
-  const cat = await getCatalogo(maq), orig = CAT0[maq], regs = {}; regsDoc.forEach(r => regs[r.turno] = { ...r, operador: opName(r.operador) });
+  const cat = await getCatalogo(maq), orig = CAT0[maq], regs = {}; regsDoc.forEach(r => regs[r.turno] = { ...r, operador: opName(r.operador), mpDetalle: matShow(r.mpDetalle || '') });
   let puntos = cat.puntos.map(p => ({ ...p }));
   const snap = {}; regsDoc.forEach(r => (r.puntos || []).forEach(p => snap[p.k] = p));
-  if (regsDoc.some(r => r.estado !== 'stop')) puntos = puntos.map(p => snap[p.k] ? { ...p, estado: 'vigente', label: snap[p.k].label } : (p.estado === 'noaplica' ? p : { ...p, estado: 'retirado' }));
-  const have = new Set(cat.puntos.map(p => p.k)), removidas = orig.puntos.filter(p => !have.has(p.k)).map(p => p.row);
+  const have = new Set(cat.puntos.map(p => p.k));
+  if (regsDoc.some(r => r.estado !== 'stop')) {
+    puntos = puntos.map(p => snap[p.k] ? { ...p, estado: 'vigente', label: snap[p.k].label } : (p.estado === 'noaplica' ? p : { ...p, estado: 'retirado' }));
+    // puntos que existían cuando se registró y después se eliminaron: se muestran como se registraron
+    Object.values(snap).forEach(q => { if (!have.has(q.k)) { const o = orig.puntos.find(z => z.k === q.k); puntos.push({ k: q.k, sec: q.sec, label: q.label, xl: o ? o.xl : '', row: o ? o.row : undefined, estado: 'vigente' }); } });
+  }
+  const removidas = orig.puntos.filter(p => !have.has(p.k) && !snap[p.k]).map(p => p.row).concat(orig.excl || []);
   return { src: orig.sheet, name: orig.sheet, fecha, regs, puntos, productos: PROD, removidas };
 }
 async function exportar(modo) {
@@ -367,7 +505,7 @@ function html() {
   return banners() + b;
 }
 function paint() {
-  const a = $('#app'), sx = scrollY, keep = {}; ['jn', 'jp', 'sp1', 'sp2', 'sc', 'cq', 'idc'].forEach(i => { const e = $('#' + i); if (e) keep[i] = e.value; });
+  const a = $('#app'), sx = scrollY, keep = {}; ['jn', 'jp', 'sp1', 'sp2', 'sc', 'cq', 'idc', 'nm_Compuesto', 'nm_Reciclado', 'nlab'].forEach(i => { const e = $('#' + i); if (e) keep[i] = e.value; });
   a.innerHTML = html(); Object.keys(keep).forEach(i => { const e = $('#' + i); if (e && !e.value) e.value = keep[i]; });
   const nav = $('#nav'), show = ['hoy', 'reg', 'cons', 'jefe'].includes(S.view) && !((S.view === 'hoy' || S.view === 'reg') && !S.ses); nav.hidden = !show; $('#navin').innerHTML = navHtml();
   if (S._keep) { scrollTo(0, sx); S._keep = false; }
@@ -415,18 +553,20 @@ document.addEventListener('click', async e => {
     if (a === 'mpt') { f.mpTipo = v; f.mpDetalle = ''; return paint(); }
     if (a === 'sec') { f.open[v] = !f.open[v]; return paint(); }
     if (a === 'na') { const k = b.dataset.k; const x = f.vals[k] || (f.vals[k] = {}); x.na = !x.na; return paint(); }
-    if (a === 'prop') { f.prop = f.prop === b.dataset.k ? null : b.dataset.k; return paint(); }
-    if (a === 'propNom' || a === 'propNA') {
-      const k = b.dataset.k, p = f.cat.puntos.find(q => q.k === k), nuevo = ($('#pnom') || {}).value || '';
-      if (a === 'propNom' && !nuevo.trim()) return toast('Escribe el nombre correcto');
-      await guardar(store.set('propuestas', `${f.maq}_${k}_${Date.now()}`, { maq: f.maq, k, label: p.label, tipo: a === 'propNA' ? 'noaplica' : 'nombre', nuevo: nuevo.trim(), by: S.ses.n, at: iso(), estado: 'pend' }));
-      f.prop = null; toast('Propuesta enviada al jefe'); return paint();
+    if (a === 'prop') { f.prop = f.prop === b.dataset.k ? null : b.dataset.k; f.propT = ''; f.pnom = ''; f.ptxt = ''; return paint(); }
+    if (a === 'propT') { f.propT = v; return paint(); }
+    if (a === 'propEnv') {
+      const k = b.dataset.k, p = f.cat.puntos.find(q => q.k === k), t = f.propT, nuevo = (f.pnom || '').trim(), texto = (f.ptxt || '').trim();
+      if ((t === 'nombre' || t === 'agregar') && !nuevo) return toast('Escribe el nombre');
+      if (t === 'otro' && !texto) return toast('Escribe tu observación');
+      await guardar(store.set('propuestas', `${f.maq}_${k}_${Date.now()}`, { v: 2, maq: f.maq, k, label: p.label, tipo: t, nuevo, texto, by: S.ses.n, at: iso(), estado: 'pend' }));
+      f.prop = null; f.propT = ''; f.pnom = ''; f.ptxt = ''; toast('Propuesta enviada al jefe'); return paint();
     }
     if (a === 'hist') {
       f.histOpen = !f.histOpen; paint(); if (!f.histOpen) return;
       const rs = (await store.query('registros', [['maq', '==', f.maq], ['codigo', '==', f.codigo]])).filter(r => r.id !== f.id && r.estado !== 'stop').sort((x, y) => y.fecha.localeCompare(x.fecha))[0];
       const el = $('#histp'); if (!el) return;
-      el.innerHTML = rs ? `<div class="note" style="margin-top:8px"><b>Última corrida de ${esc(f.codigo)} en ${f.maq}</b><div class="muted sm">${dmy(rs.fecha)} · Turno ${rs.turno} · ${esc(opName(rs.operador))}${rs.mpDetalle ? ' · ' + esc(rs.mpDetalle) : ''}</div><div class="scroll" style="max-height:240px;margin-top:6px"><table class="tbl">${(rs.puntos || []).filter(p => p.na || String(p.v).trim() !== '').slice(0, 60).map(p => `<tr><td>${esc(p.label)}</td><td class="n">${p.na ? 'N/A' : esc(p.v)}</td></tr>`).join('')}</table></div><button class="btn sec sm" style="margin-top:8px" data-a="hcopy" data-id="${esc(rs.id)}">Usar estos valores como punto de partida</button></div>` : '<div class="note" style="margin-top:8px">No hay registros anteriores de este producto en esta máquina.</div>';
+      el.innerHTML = rs ? `<div class="note" style="margin-top:8px"><b>Última corrida de ${esc(f.codigo)} en ${f.maq}</b><div class="muted sm">${dmy(rs.fecha)} · Turno ${rs.turno} · ${esc(opName(rs.operador))}${rs.mpDetalle ? ' · ' + esc(matShow(rs.mpDetalle)) : ''}</div><div class="scroll" style="max-height:240px;margin-top:6px"><table class="tbl">${(rs.puntos || []).filter(p => p.na || String(p.v).trim() !== '').slice(0, 60).map(p => `<tr><td>${esc(p.label)}</td><td class="n">${p.na ? 'N/A' : esc(p.v)}</td></tr>`).join('')}</table></div><button class="btn sec sm" style="margin-top:8px" data-a="hcopy" data-id="${esc(rs.id)}">Usar estos valores como punto de partida</button></div>` : '<div class="note" style="margin-top:8px">No hay registros anteriores de este producto en esta máquina.</div>';
       return;
     }
     if (a === 'hcopy') {
@@ -467,9 +607,53 @@ document.addEventListener('click', async e => {
       const idx = cat.puntos.map(p => p.sec).lastIndexOf(sec); cat.puntos.splice(idx + 1, 0, { k: 'n' + Date.now().toString(36), sec, label: n, xl: '', estado: 'vigente' }); await saveCat(cat, S.jf.maq); toast('Punto agregado'); return paint();
     }
     if (a === 'pap' || a === 'pre') {
-      const p = S.jdata.props.find(q => q.id === b.dataset.id), cat = S.jdata.cat;
-      if (a === 'pap') { const pt = cat.puntos.find(q => q.k === p.k); if (pt) { if (p.tipo === 'noaplica') pt.estado = 'noaplica'; else { pt.label = p.nuevo; pt.xl = ''; } await saveCat(cat, S.jf.maq); } }
+      const p = findProp(b.dataset.id); if (!p) return;
+      if (a === 'pap') {
+        const inp = document.getElementById('pn_' + p.id), nombre = inp ? inp.value.trim() : '';
+        if ((p.tipo === 'nombre' || p.tipo === 'agregar') && !nombre) return toast('Escribe el nombre final');
+        if (p.tipo === 'quitar' && !confirm(`¿Eliminar «${p.label}» de ${p.maq}? Los registros antiguos lo conservan.`)) return;
+        await aplicarProp(p, nombre);
+      }
       await store.update('propuestas', p.id, { estado: a === 'pap' ? 'ok' : 'no', resuelta: iso(), por: S.jefe.name }); toast(a === 'pap' ? 'Aprobado' : 'Rechazado'); return cargarJ();
+    }
+    if (a === 'pexp') {
+      const el = $('#pxmsg'), rows = [['Máquina', 'Punto', 'Tipo', 'Detalle', 'Autor', 'Fecha']];
+      S.jdata.all.slice().sort((x, y) => x.maq.localeCompare(y.maq) || String(x.at).localeCompare(String(y.at))).forEach(p => rows.push([p.maq, p.label, PTIPO_TXT[p.tipo] || p.tipo, [p.nuevo, p.texto].filter(Boolean).join(' · '), opName(p.by), p.at ? dmy(String(p.at).slice(0, 10)) : '']));
+      const bytes = await xlsxSimple('Propuestas', rows, [10, 40, 18, 50, 20, 12]); descargar(bytes, `PROPUESTAS_PENDIENTES_${ymd(new Date())}.xlsx`); if (el) el.innerHTML = pill('ok', 'Listo', 'check') + ' Se descargó el Excel'; return;
+    }
+    if (a === 'cdelp') {
+      const cat = S.jdata.cat, p = cat.puntos.find(q => q.k === b.dataset.k); if (!p || !confirm(`¿Eliminar «${p.label}» de ${S.jf.maq}?\n\nLos registros antiguos lo conservan. Esto no se puede deshacer.`)) return;
+      cat.puntos = cat.puntos.filter(q => q.k !== p.k); await saveCat(cat, S.jf.maq); toast('Punto eliminado'); return paint();
+    }
+    if (a === 'cdels') {
+      const cat = S.jdata.cat, secs = [...new Set(cat.puntos.map(p => p.sec))], sec = secs[+b.dataset.s], n = cat.puntos.filter(p => p.sec === sec).length;
+      if (!confirm(`¿Eliminar la sección «${sec}» completa de ${S.jf.maq} (${n} puntos)?\n\nLos registros antiguos la conservan. Esto no se puede deshacer.`)) return;
+      cat.puntos = cat.puntos.filter(p => p.sec !== sec); await saveCat(cat, S.jf.maq); toast('Sección eliminada'); return paint();
+    }
+    if (a === 'opdel') {
+      const n = b.dataset.n; if (!confirm(`¿Eliminar a «${n}» de la lista de operadores?\n\nSus registros antiguos conservan el nombre. Si vuelve a registrarse, se crea de nuevo.`)) return;
+      await store.del('operadores', slug(n)); await loadOps(true); toast('Operador eliminado'); return paint();
+    }
+    if (a === 'madd') { const t = b.dataset.t, n = (($('#nm_' + t) || {}).value || '').trim().replace(/\s+/g, ' '); if (!n) return; const L = matList(t); if (L.some(x => clave(x) === clave(n))) return toast('Ya existe uno igual'); await cfgUpdate({ [matKey(t)]: [...L, n] }); return paint(); }
+    if (a === 'mdel') { const t = b.dataset.t, L = matList(t), x = L[+b.dataset.i]; if (!confirm(`¿Eliminar «${x}» de la lista de ${t.toLowerCase()}s?`)) return; await cfgUpdate({ [matKey(t)]: L.filter((_, i) => i !== +b.dataset.i) }); return paint(); }
+    if (a === 'mren') {
+      const t = b.dataset.t, L = matList(t), old = L[+b.dataset.i], n = (prompt('Nuevo nombre para «' + old + '»', old) || '').trim().replace(/\s+/g, ' '); if (!n || n === old) return;
+      const al = { ...(CFG.matAlias || {}) }; Object.keys(al).forEach(k => { if (al[k] === old) al[k] = n; }); al[old] = n;
+      await cfgUpdate({ [matKey(t)]: L.map((x, i) => i === +b.dataset.i ? n : x), matAlias: al }); toast('Renombrado; los registros antiguos se verán con el nombre nuevo'); return paint();
+    }
+    if (a === 'mdup') { S.dup = true; return paint(); }
+    if (a === 'mdupx') { S.dup = false; return paint(); }
+    if (a === 'mfus') {
+      const p = dupPairs()[+b.dataset.n]; if (!p) return; const keep = b.dataset.keep === 'a' ? p.a : p.b, drop = keep === p.a ? p.b : p.a;
+      if (!confirm(`Fusionar: se deja «${keep}» y desaparece «${drop}».`)) return;
+      const al = { ...(CFG.matAlias || {}) }; Object.keys(al).forEach(k => { if (al[k] === drop) al[k] = keep; }); al[drop] = keep;
+      await cfgUpdate({ [matKey(p.t)]: matList(p.t).filter(x => x !== drop), matAlias: al }); toast('Fusionados'); return paint();
+    }
+    if (a === 'ajver') { S.aj = { busy: true, plan: [] }; paint(); S.aj = { plan: await planAjustes() }; return paint(); }
+    if (a === 'ajx') { S.aj = null; return paint(); }
+    if (a === 'ajok') {
+      if (!confirm('¿Aplicar los ajustes acordados al catálogo?')) return;
+      S.aj.busy = true; paint(); const r = await aplicarAjustes(); const plan = await planAjustes(); S.aj = { plan, msg: `Listo: ${r.hechos} ajuste${r.hechos === 1 ? '' : 's'} aplicado${r.hechos === 1 ? '' : 's'}; ${r.res} propuesta${r.res === 1 ? '' : 's'} marcada${r.res === 1 ? '' : 's'} como resuelta${r.res === 1 ? '' : 's'}.` }; return paint();
     }
     if (a === 'fusion') { const x = $('#fa').value, y = $('#fb').value; if (!x || !y || x === y) return toast('Elige dos nombres distintos'); await store.update('operadores', slug(x), { alias: y }); await loadOps(true); toast('Fusionados'); return paint(); }
     if (a === 'cdadd') { const n = ($('#ncomp').value || '').trim(); if (!n) return; CFG.compuestos = [...(CFG.compuestos || []), n]; await store.update('config', 'main', { compuestos: CFG.compuestos }); return paint(); }
@@ -493,13 +677,16 @@ document.addEventListener('input', e => {
   else if (f && t.id === 'cod') { f.codigo = t.value.trim(); $('#codmsg').innerHTML = codMsg(f.codigo); $('#cambio').innerHTML = cambioMsg(f); const hb = $('[data-a="hist"]'); if (hb) { hb.disabled = !PROD[f.codigo]; hb.style.opacity = PROD[f.codigo] ? 1 : .5; } }
   else if (f && t.id === 'mpd') f.mpDetalle = t.value;
   else if (f && t.id === 'obs') f.obs = t.value;
+  else if (f && t.id === 'pnom') f.pnom = t.value;
+  else if (f && t.id === 'ptxt') f.ptxt = t.value;
   else if (f && t.dataset && t.dataset.k) { const x = f.vals[t.dataset.k] || (f.vals[t.dataset.k] = {}); x.v = t.value; updCounts(); }
 });
 document.addEventListener('change', e => {
   const t = e.target, f = S.form;
   if (f && t.id === 'mpd') { f.mpDetalle = t.value; return; }
   if (f && t.dataset && t.dataset.k && t.tagName === 'INPUT') {
-    const k = t.dataset.k, r = esAnormal(t.value, f.hist[k]), w = $('#w_' + k);
+    const k = t.dataset.k; const nv = normNum(t.value); if (nv !== t.value) { t.value = nv; (f.vals[k] || (f.vals[k] = {})).v = nv; updCounts(); }
+    const r = esAnormal(t.value, f.hist[k]), w = $('#w_' + k);
     if (w && r && f.anom[k] !== 'ok') { w.hidden = false; w.innerHTML = `Valor anormal para esta máquina. ¿Confirmas? (lo habitual está cerca de ${Math.round(r.m * 100) / 100})<div class="row"><button class="btn sm" data-a="confirm" data-k="${k}">Confirmar</button><button class="btn ghost sm" data-a="fix" data-k="${k}">Corregir</button></div>`; } else if (w) w.hidden = true;
     return;
   }
