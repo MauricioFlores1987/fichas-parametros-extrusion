@@ -166,3 +166,10 @@ select.in{appearance:auto;padding:0 8px}
 .err{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:10px;padding:10px 12px;font-weight:600}
 .bar h1 span.t1{white-space:nowrap}
 @media(max-width:420px){.bar{padding:10px 12px;gap:8px}.brand-logo{height:20px}.brand-mark{padding:3px 4px}.bar h1{font-size:15px}.bar h1 span.t1{font-size:9.5px;letter-spacing:.08em}}
+
+.fld .stk{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fld.wide{grid-template-columns:1fr 44px 40px!important}.fld.wide .lb{grid-column:1;grid-row:1}.fld.wide>.seg,.fld.wide>.stk{grid-column:1/-1;grid-row:2}.fld.wide .na{grid-column:2;grid-row:1}.fld.wide .more{grid-column:3;grid-row:1}
+.seg.opt{display:flex;flex-wrap:wrap;gap:6px;flex:1}.seg.opt button{flex:1 1 auto;min-width:64px;padding:9px 8px;font-size:13px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.seg.opt button[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.fld .row{display:flex;gap:6px;align-items:center}
+.fld .stk input[data-ad]{text-align:left}.fld .stk .row .seg.opt{flex:0 0 auto;flex-wrap:nowrap;width:auto}.fld .stk .row .seg.opt button{min-width:52px}.fld .stk .row>input{flex:1;min-width:0}

@@ -6,7 +6,28 @@ const KPI_URL = 'https://mauricioflores1987.github.io/kpi-extrusion-turno3/';
 const COMPUESTOS_DEF = ['HIDRAULICO Virgen', 'San Gris Virgen', 'San Gris 40 PHR Oscuro', 'Colector Virgen', 'San Bco Virgen', 'Conduit Virgen 40 PHR', 'Antiquemante', 'Can Bco (tubo)', 'Can Café (tubo)', 'Manguera c/ Diox', 'Manguera s/ Diox', 'Can Bco (MQ140) F7', 'Can Bco (MQ140) F11', 'Manguera Galactica', 'Manguera Nivel', 'Can Cafe (MQ140)', 'Gris inyección', 'Blanco UV inyección', 'Blanco inyección'];
 const RECICLADOS_DEF = ['Sanitario blanco pulverizado', 'Colector pulverizado', 'Pulverizado conduit', 'Gris oscuro pulverizado', 'Sanitario gris oscuro pulverizado'];
 const PTIPOS = [['nombre', 'Cambiar el nombre'], ['agregar', 'Agregar un punto nuevo'], ['quitar', 'Quitar: no existe o no funciona'], ['noaplica', 'No aplica en esta máquina'], ['otro', 'Otra observación']];
+const ADITIVOS_DEF = ['Cera', 'Estabilizante', 'CPE', 'Pigmento', 'Premix', 'Desecante'];
+const C_R = ['Compuesto', 'Reciclado'];
+const TOLVA2 = [{ n: 'Tolva primaria', m: ['Compuesto'] }, { n: 'Tolva secundaria', m: C_R, pct: 1 }];
+const TOLVAS = { E130: TOLVA2, E170: TOLVA2, E180: TOLVA2,
+  E80: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora', m: C_R }],
+  E140: [{ n: 'Tolva extrusora', m: C_R, f: /F7/i }, { n: 'Tolva co-extrusora', m: C_R, f: /F11|caf|blanc/i }],
+  E100: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora (pigmento / masterbatch)', m: ['Pigmento'] }],
+  E120: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora (pigmento / masterbatch)', m: ['Pigmento'] }],
+  E150: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora (pigmento / masterbatch)', m: ['Pigmento'] }] };
+const tolvasDe = maq => TOLVAS[maq] || [{ n: 'Materia prima', m: C_R }];
+const TIPOS = [['num', 'Número'], ['text', 'Texto'], ['onoff', 'ON / OFF'], ['act', 'Activado / Desactivado'], ['nact', 'Número o Desactivado'], ['auto', 'Automático / 0 / Manual'], ['sel', 'Selector (opciones)'], ['dos', 'Dosificador de aditivo']];
+const OPTS = { onoff: ['ON', 'OFF'], act: ['ACTIVADO', 'DESACTIVADO'], auto: ['AUTOMÁTICO', '0', 'MANUAL'] };
+const optsDe = p => OPTS[p.t] || (p.t === 'sel' ? (p.opts || []) : []);
 const PTIPO_TXT = { nombre: 'Cambiar nombre', agregar: 'Agregar punto', quitar: 'Quitar punto', noaplica: 'No aplica', otro: 'Otra observación' };
+const A_ = {
+  del: (maq, label, sec) => ({ maq, op: 'del', label, sec, txt: `Eliminar «${label}»` }),
+  ren: (maq, label, nuevo) => ({ maq, op: 'ren', label, nuevo, txt: `Renombrar «${label}» → «${nuevo}»` }),
+  tipo: (maq, label, t, props = {}, sec) => ({ maq, op: 'tipo', label, sec, t, props, txt: `«${label}» pasa a campo «${(TIPOS.find(x => x[0] === t) || [])[1] || t}»` }),
+  dos: (maq, label, nuevo) => ({ maq, op: 'dos', label, nuevo, txt: `«${label}» pasa a «${nuevo}» (tipo de aditivo + valor + RPM/%)` }),
+  add: (maq, sec, after, nuevo, props = {}) => ({ maq, op: 'add', sec, after, nuevo, props, txt: after ? `Agregar «${nuevo}» después de «${after}»` : `Agregar «${nuevo}» al inicio de «${sec}»` })
+};
+const NOMBRE_DOS = 'Dosificador de aditivo';
 const AJUSTES = [
   { maq: 'E130', op: 'del', label: 'Back pressure inlet 2 (bar)', txt: 'Eliminar «Back pressure inlet 2 (bar)»' },
   { maq: 'E90', op: 'del', sec: 'Sierra', label: 'Regulador termico horno', txt: 'Eliminar «Regulador termico horno» (en Sierra; se conserva el de Abocardadora)' },
@@ -14,7 +35,35 @@ const AJUSTES = [
   { maq: 'E150', op: 'delsec', sec: 'Abocardadora', txt: 'Eliminar la sección completa «Abocardadora» (E150 no tiene abocardadora)' },
   { maq: 'E150', op: 'ren', label: 'Tº Tornillo C-Z6', nuevo: 'T° de adaptación', txt: 'Renombrar «Tº Tornillo C-Z6» → «T° de adaptación»' },
   { maq: 'E30', op: 'ren', label: 'Blowing [s]', nuevo: 'Blowing 1 [s]', txt: 'Renombrar «Blowing [s]» → «Blowing 1 [s]»' },
-  { maq: 'E30', op: 'add', after: 'Blowing 1 [s]', nuevo: 'Blowing 2 [s]', txt: 'Agregar «Blowing 2 [s]» justo después de «Blowing 1 [s]»' }];
+  { maq: 'E30', op: 'add', sec: 'Abocardadora', after: 'Blowing 1 [s]', nuevo: 'Blowing 2 [s]', txt: 'Agregar «Blowing 2 [s]» justo después de «Blowing 1 [s]»' },
+  // ----- 1.3a: dosificador de aditivo unificado
+  A_.dos('E30', 'Dosificador de pigmento (rpm)', NOMBRE_DOS), A_.del('E30', 'Dosificador de cera (%)'),
+  A_.dos('E40', 'Dosificador de cera (%)', NOMBRE_DOS), A_.dos('E51', 'Dosificador de pigmento (rpm)', NOMBRE_DOS),
+  A_.dos('E60', 'Dosificador de pigmento (rpm)', NOMBRE_DOS), A_.dos('E70', 'Dosificador de pigmento (rpm)', NOMBRE_DOS),
+  A_.dos('E80', 'Dosificador pigmento (rpm)', NOMBRE_DOS), A_.del('E80', 'Dosificador cera (rpm)'), A_.dos('E80', 'Dosificador real', NOMBRE_DOS),
+  A_.dos('E90', 'Dosificador de pigmento (rpm)', NOMBRE_DOS + ' 1'), A_.dos('E90', 'Dosificador de cera (%)', NOMBRE_DOS + ' 2'),
+  A_.dos('E100', 'Dosificador de pigmento (rpm)', NOMBRE_DOS), A_.del('E100', 'Dosificador de cera (%)'),
+  A_.dos('E110', 'Dosificador de cera (%)', NOMBRE_DOS),
+  A_.dos('E130', 'Dosificador de pigmento (rpm)', NOMBRE_DOS + ' 1'), A_.dos('E130', 'Dosificador de cera (RPM)', NOMBRE_DOS + ' 2'),
+  A_.dos('E150', 'Dosificador de pigmento (rpm)', NOMBRE_DOS + ' 1'), A_.add('E150', 'Extrusora', 'Dosificador de pigmento (rpm)', NOMBRE_DOS + ' 2', { t: 'dos' }),
+  A_.dos('E160', 'Dosificador de pigmento (rpm)', NOMBRE_DOS), A_.dos('E170', 'Dosificador de pigmento (rpm)', NOMBRE_DOS),
+  A_.dos('E180', 'Dosificador de cera (%)', NOMBRE_DOS),
+  // ----- 1.3a: Activado / Desactivado
+  A_.tipo('E140', 'Brillo 1', 'nact'), A_.tipo('E60', 'Presión caterpillar (bar)', 'nact'), A_.tipo('E60', 'Presión deslizamiento (bar)', 'nact'),
+  ...['E150', 'E160'].flatMap(m => ['C-Z12', 'C-Z13', 'C-Z14'].map(z => A_.tipo(m, 'Tº Cabezal ' + z, 'nact'))),
+  A_.add('E80', 'Co-Extrusora', null, 'Co-extrusora', { t: 'act', dep: 'sec' }), A_.add('E100', 'Coextrusora', null, 'Co-extrusora', { t: 'act', dep: 'sec' }),
+  A_.add('E120', 'Coextrusora', null, 'Co-extrusora', { t: 'act', dep: 'sec' }), A_.add('E140', 'Co-Extrusor N°2', null, 'Co-extrusora', { t: 'act', dep: 'sec' }),
+  // ----- 1.3a: ON/OFF, Automático/0/Manual, selector
+  ...['E80', 'E150', 'E170'].flatMap(m => ['Central Hidraul. (start/stop)', 'Central Hidraulica (start/stop)', 'Compresor (start/stop)', 'Ventilador horno (start/stop)'].map(l => A_.tipo(m, l, 'onoff'))),
+  A_.tipo('E130', 'Empostada', 'onoff'),
+  ...['E110', 'E130', 'E180'].flatMap(m => ['Fresa', 'Rotor', 'Aspirador'].map(l => A_.tipo(m, l, 'auto'))),
+  A_.tipo('E80', 'Cantidad orugas (6 o 4)', 'sel', { opts: ['4', '6'] }),
+  A_.del('E170', 'Presión externa inserto (dentro / fuera)'),
+  { maq: 'E160', op: 'repsec', sec: 'Abocardadora', primero: 'Modo / Mode', txt: 'Reemplazar la sección «Abocardadora» por la pantalla nueva (16 puntos; sin luces «in situ»)',
+    nuevos: [['Modo / Mode', 'sel', ['AUTO', 'MANUAL']], ['Tiempo de calentamiento / Heating time · SV (s)'], ['Tiempo de calentamiento / Heating time · PV (s)'], ['Tiempo de enfriamiento / Cooling time · SV (s)'], ['Tiempo de enfriamiento / Cooling time · PV (s)'],
+      ['Tiempo de descarga / Unloading time (s)'], ['Intervalo de alimentación / Feeding interval time (s)'], ['Tiempo de empuje / Pushing time (s)'], ['Tiempo de giro / Rotate time (s)'], ['Tiempo de avance / Moving time (s)'], ['Descarga del abocardado / Belling discharge time (s)'],
+      ['Retardo 1 / Delay time 1 (s)'], ['Retardo 2 / Delay time 2 (s)'], ['Retardo 3 / Delay time 3 (s)'], ['Retardo 4 / Delay time 4 (s)']] }
+];
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = {
@@ -56,8 +105,9 @@ async function loadOps(force) {
 const opMap = () => { const m = {}; (OPS || []).forEach(o => { if (o.alias) m[o.name] = o.alias; }); return m; };
 const opName = n => opMap()[n] || n;
 const matShow = n => (CFG && CFG.matAlias && CFG.matAlias[n]) || n;
-const matKey = t => t === 'Compuesto' ? 'compuestos' : 'reciclados';
-const matList = t => (CFG && CFG[matKey(t)]) || (t === 'Compuesto' ? [] : RECICLADOS_DEF);
+const MAT = { Compuesto: ['compuestos', []], Reciclado: ['reciclados', RECICLADOS_DEF], Aditivo: ['aditivos', ADITIVOS_DEF], Pigmento: ['pigmentos', []] };
+const matKey = t => MAT[t][0];
+const matList = t => (CFG && CFG[matKey(t)]) || MAT[t][1];
 async function cfgUpdate(patch) { Object.assign(CFG, patch); await store.update('config', 'main', patch); }
 // Devuelve el nombre oficial del material; si es nuevo lo agrega a la lista (avisa si se parece a otro).
 async function asegurarMaterial(tipo, val) {
@@ -170,15 +220,46 @@ function constancia() {
 
 /* ----- registro ----- */
 function grupos(cat) { const v = cat.puntos.filter(p => p.estado === 'vigente'), g = []; v.forEach(p => { const l = g[g.length - 1]; if (l && l.sec === p.sec) l.items.push(p); else g.push({ sec: p.sec, items: [p] }); }); return g; }
-function formCounts(f) { let n = 0, l = 0; f.cat.puntos.filter(p => p.estado === 'vigente').forEach(p => { n++; const x = f.vals[p.k]; if (x && (x.na || String(x.v || '').trim() !== '')) l++; }); return { n, l }; }
+const depOff = (f, p) => { const a = f.cat.puntos.find(q => q.sec === p.sec && q.t === 'act' && q.dep === 'sec' && q.k !== p.k); return !!(a && f.vals[a.k] && f.vals[a.k].v === 'DESACTIVADO'); };
+function pready(f, p) {
+  const x = f.vals[p.k]; if (depOff(f, p)) return true; if (!x) return false; if (x.na) return true; const t = p.t || 'num';
+  if (t === 'dos') return !!(x.ad && x.un && String(x.v || '').trim());
+  if (t === 'nact') return x.m === 'D' || (x.m === 'A' && String(x.v || '').trim() !== '');
+  return String(x.v || '').trim() !== '';
+}
+function serial(f, p) {
+  const x = f.vals[p.k] || {}, t = p.t || 'num', base = { k: p.k, sec: p.sec, label: p.label, v: '', na: false };
+  if (depOff(f, p) || x.na) return { ...base, na: true };
+  if (t === 'dos') { const ok = x.ad && x.un && String(x.v || '').trim(); return { ...base, v: ok ? normNum(x.v) + ' ' + x.un : '', ad: x.ad || '', val: normNum(x.v), un: x.un || '' }; }
+  if (t === 'nact') return { ...base, v: x.m === 'D' ? 'DESACTIVADO' : x.m === 'A' ? normNum(x.v) : '' };
+  return { ...base, v: normNum(x.v) };
+}
+function restore(ex, cat) {
+  const vals = {}; if (!ex) return vals;
+  (ex.puntos || []).forEach(p => { const q = cat.puntos.find(z => z.k === p.k), t = q && q.t || 'num';
+    if (t === 'dos') vals[p.k] = { ad: p.ad || '', v: p.val || '', un: p.un || '', na: !!p.na };
+    else if (t === 'nact') vals[p.k] = { m: p.v === 'DESACTIVADO' ? 'D' : String(p.v || '').trim() ? 'A' : '', v: p.v === 'DESACTIVADO' ? '' : p.v, na: !!p.na };
+    else vals[p.k] = { v: p.v, na: !!p.na }; });
+  return vals;
+}
+function ctl(p, x, ro, na) {
+  const t = p.t || 'num', dis = ro || (na ? 'disabled' : '');
+  const btns = (ops, cur, a, extra = '') => `<div class="seg opt" role="group" aria-label="${esc(p.label)}">${ops.map(o => `<button ${dis} data-a="${a}" data-k="${p.k}" data-v="${esc(o)}" ${extra} aria-pressed="${cur === o}">${esc(o)}</button>`).join('')}</div>`;
+  if (t === 'text') return `<input class="in" data-k="${p.k}" ${dis} placeholder="—" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}">`;
+  if (t === 'onoff' || t === 'act' || t === 'auto' || t === 'sel') return btns(optsDe(p), x.v, 'opt');
+  if (t === 'nact') return `<div class="stk">${btns(['ACTIVADO', 'DESACTIVADO'], x.m === 'A' ? 'ACTIVADO' : x.m === 'D' ? 'DESACTIVADO' : '', 'nm')}${x.m === 'A' ? `<input class="in" data-k="${p.k}" ${dis} inputmode="decimal" placeholder="Valor" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}">` : ''}</div>`;
+  if (t === 'dos') return `<div class="stk"><input class="in" data-ad="${p.k}" ${dis} list="adl" placeholder="¿Qué aditivo?" value="${esc(x.ad ?? '')}" autocomplete="off" aria-label="Tipo de aditivo"><div class="row"><input class="in" data-dv="${p.k}" ${dis} inputmode="decimal" placeholder="Valor" value="${esc(x.v ?? '')}" aria-label="Valor del dosificador"><div class="seg opt">${['rpm', '%'].map(u => `<button ${dis} data-a="un" data-k="${p.k}" data-v="${u}" aria-pressed="${x.un === u}">${u}</button>`).join('')}</div></div></div>`;
+  return `<input class="in" data-k="${p.k}" ${dis} inputmode="decimal" placeholder="—" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}">`;
+}
+function formCounts(f) { let n = 0, l = 0; f.cat.puntos.filter(p => p.estado === 'vigente').forEach(p => { n++; if (pready(f, p)) l++; }); return { n, l }; }
 async function abrirReg(maq) {
   S.busy = true; paint();
   try {
     const cat = await getCatalogo(maq), fecha = docFecha(now(), S.ses.h), id = `${maq}_${fecha}_${S.ses.t}`;
     const [ex, doc, hist] = await Promise.all([store.get('registros', id), store.query('registros', [['maq', '==', maq], ['fecha', '==', fecha]]), histFor(maq)]);
-    const vals = {}; if (ex) (ex.puntos || []).forEach(p => vals[p.k] = { v: p.v, na: !!p.na });
+    const vals = restore(ex, cat), TV = tolvasDe(maq), tolvas = TV.map((tv, i) => { const e = ex && ex.tolvas && ex.tolvas[i]; return e ? { tipo: e.tipo || '', det: matShow(e.det || ''), pct: e.pct || '' } : (i === 0 && ex ? { tipo: ex.mpTipo || '', det: matShow(ex.mpDetalle || ''), pct: '' } : { tipo: tv.m.length === 1 ? tv.m[0] : '', det: '', pct: '' }); });
     const ro = !!ex && opName(ex.operador) !== opName(S.ses.n) && !S.jefe;
-    S.form = { maq, fecha, id, cat, ex, doc, hist, ro, estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', codigo: ex ? ex.codigo || '' : '', mpTipo: ex ? ex.mpTipo || '' : '', mpDetalle: ex ? matShow(ex.mpDetalle || '') : '', obs: ex ? ex.obs || '' : '', vals, open: { 0: true }, anom: {}, prop: null, histOpen: false };
+    S.form = { maq, fecha, id, cat, ex, doc, hist, ro, estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', codigo: ex ? ex.codigo || '' : '', tolvas, obs: ex ? ex.obs || '' : '', vals, open: { 0: true }, anom: {}, prop: null, histOpen: false };
     S.view = 'reg';
   } catch (e) { toast('No se pudo abrir: ' + e.message); }
   S.busy = false; paint();
@@ -237,14 +318,18 @@ function vReg() {
     return h;
   }
   h += `<div class="card"><label class="f2" style="margin-top:0" for="cod">Código de producto</label><input class="in" id="cod" ${ro} inputmode="numeric" placeholder="Ej. 50573" value="${esc(f.codigo)}" autocomplete="off"><div id="codmsg" class="sm" style="margin-top:6px">${codMsg(f.codigo)}</div><div id="cambio">${cambioMsg(f)}</div>
-  <label class="f2">Materia prima</label><div class="seg" role="group" aria-label="Tipo de materia prima">${['Compuesto', 'Reciclado'].map(t => `<button data-a="mpt" data-v="${t}" ${ro} aria-pressed="${f.mpTipo === t}">${t}</button>`).join('')}</div>`;
-  if (f.mpTipo) h += `<label class="f2" for="mpd">${f.mpTipo === 'Compuesto' ? '¿Qué compuesto es?' : '¿Qué tipo de reciclado es?'}</label><input class="in" id="mpd" ${ro} list="mpl" placeholder="Toca para elegir de la lista o escribe uno" value="${esc(f.mpDetalle)}" autocomplete="off"><datalist id="mpl">${matList(f.mpTipo).map(x => `<option value="${esc(x)}">`).join('')}</datalist><div class="muted sm" style="margin-top:4px">Si no está en la lista, escríbelo: queda agregado para todos.</div>`;
+`;
+  tolvasDe(f.maq).forEach((tv, i) => { const x = f.tolvas[i] || (f.tolvas[i] = { tipo: '', det: '', pct: '' }), L = matList(x.tipo || tv.m[0]).filter(n => !(tv.f && x.tipo === 'Compuesto') || tv.f.test(n));
+    h += `<label class="f2">${esc(tv.n)}</label>${tv.m.length > 1 ? `<div class="seg" role="group" aria-label="Tipo de material de ${esc(tv.n)}">${tv.m.map(t => `<button data-a="mpt" data-i="${i}" data-v="${t}" ${ro} aria-pressed="${x.tipo === t}">${t}</button>`).join('')}</div>` : ''}`;
+    if (x.tipo) h += `<label class="f2" for="tvd_${i}">${x.tipo === 'Compuesto' ? '¿Qué compuesto es?' : x.tipo === 'Reciclado' ? '¿Qué tipo de reciclado es?' : x.tipo === 'Pigmento' ? '¿Qué pigmento o masterbatch es?' : '¿Qué material es?'}</label><div class="row"><input class="in" id="tvd_${i}" data-tv="${i}" ${ro} list="tvl_${i}" placeholder="Toca para elegir de la lista o escribe uno" value="${esc(x.det)}" autocomplete="off">${tv.pct ? `<input class="in" id="tvp_${i}" data-tp="${i}" ${ro} inputmode="decimal" placeholder="%" style="max-width:90px" value="${esc(x.pct)}" aria-label="Porcentaje">` : ''}</div><datalist id="tvl_${i}">${L.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  });
+  h += `<datalist id="adl">${matList('Aditivo').map(n => `<option value="${esc(n)}">`).join('')}</datalist><div class="muted sm" style="margin-top:4px">Si no está en la lista, escríbelo: queda agregado para todos.</div>`;
   h += `<button class="btn ghost full sm" style="margin-top:12px" data-a="hist" ${PROD[f.codigo] ? '' : 'disabled style="opacity:.5;margin-top:12px"'}>${ic('search')} Última vez que corrió este producto</button><div id="histp">${f.histOpen && PROD[f.codigo] ? '<div class="note" style="margin-top:8px">Buscando…</div>' : ''}</div></div>`;
   grupos(f.cat).forEach((g, gi) => {
-    const k0 = g.items, ready = k0.filter(p => { const x = f.vals[p.k]; return x && (x.na || String(x.v || '').trim() !== ''); }).length, o = f.open[gi];
+    const k0 = g.items, ready = k0.filter(p => pready(f, p)).length, o = f.open[gi];
     h += `<div class="acc"><button data-a="sec" data-v="${gi}" aria-expanded="${!!o}"><span>${esc(g.sec)}</span><span class="pill ${ready === k0.length ? 'ok' : 'mut'}" id="cnt_${gi}">${ready} de ${k0.length}</span></button>`;
-    if (o) { h += '<div class="body">'; g.items.forEach(p => { const x = f.vals[p.k] || {}, na = !!x.na;
-      h += `<div class="fld${na ? ' isna' : ''}"><span class="lb">${esc(p.label)}</span><input class="in" data-k="${p.k}" ${ro || (na ? 'disabled' : '')} inputmode="decimal" placeholder="—" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}"><button class="na" ${ro} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>
+    if (o) { h += '<div class="body">'; g.items.forEach(p => { const x = f.vals[p.k] || {}, off = depOff(f, p), na = !!x.na || off;
+      h += `<div class="fld${na ? ' isna' : ''}${(p.t || 'num') !== 'num' ? ' wide' : ''}"><span class="lb">${esc(p.label)}</span>${ctl(p, x, ro, na)}<button class="na" ${ro || (off ? 'disabled' : '')} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>
       ${f.prop === p.k ? propBox(p, f) : ''}</div>`; }); h += '</div>'; }
     h += '</div>'; });
   h += `<div class="card"><label class="f2" style="margin-top:0" for="obs">Observaciones</label><textarea class="in" id="obs" ${ro} placeholder="Opcional">${esc(f.obs)}</textarea></div>`;
@@ -253,16 +338,18 @@ function vReg() {
 }
 function updCounts() {
   const f = S.form; if (!f) return; const c = formCounts(f), t = $('#tot'); if (t) t.innerHTML = `<b>${c.l} de ${c.n}</b> puntos listos`;
-  grupos(f.cat).forEach((g, gi) => { const el = $('#cnt_' + gi); if (!el) return; const r = g.items.filter(p => { const x = f.vals[p.k]; return x && (x.na || String(x.v || '').trim() !== ''); }).length; el.textContent = `${r} de ${g.items.length}`; el.className = 'pill ' + (r === g.items.length ? 'ok' : 'mut'); });
+  grupos(f.cat).forEach((g, gi) => { const el = $('#cnt_' + gi); if (!el) return; const r = g.items.filter(p => pready(f, p)).length; el.textContent = `${r} de ${g.items.length}`; el.className = 'pill ' + (r === g.items.length ? 'ok' : 'mut'); });
 }
 async function guardarReg() {
   const f = S.form; if (!f || f.ro) return;
   if (f.estado === 'stop' && !f.motivo) return toast('Elige el motivo de la detención');
   if (f.estado === 'prod' && f.codigo && !PROD[f.codigo]) return toast('Ese código no existe en la base de productos');
-  if (f.estado === 'prod' && f.mpTipo && f.mpDetalle.trim()) f.mpDetalle = await asegurarMaterial(f.mpTipo, f.mpDetalle);
+  if (f.estado === 'prod') for (let i = 0; i < f.tolvas.length; i++) { const x = f.tolvas[i]; if (x.tipo && x.det.trim()) x.det = await asegurarMaterial(x.tipo, x.det); }
+  if (f.estado === 'prod') for (const p of f.cat.puntos) { const x = f.vals[p.k]; if (p.t === 'dos' && x && x.ad && x.ad.trim()) x.ad = await asegurarMaterial('Aditivo', x.ad); }
+  const tv0 = f.tolvas[0] || { tipo: '', det: '' }, TV = tolvasDe(f.maq);
   const t = iso(), vig = f.cat.puntos.filter(p => p.estado === 'vigente');
   const reg = { id: f.id, maq: f.maq, fecha: f.fecha, turno: S.ses.t, horario: S.ses.h, operador: f.ex ? f.ex.operador : S.ses.n, estado: f.estado, motivo: f.estado === 'stop' ? f.motivo : '', codigo: f.estado === 'prod' ? f.codigo : '', producto: f.estado === 'prod' ? (PROD[f.codigo] || '') : '',
-    mpTipo: f.estado === 'prod' ? f.mpTipo : '', mpDetalle: f.estado === 'prod' ? f.mpDetalle : '', obs: f.obs, puntos: f.estado === 'prod' ? vig.map(p => { const x = f.vals[p.k] || {}; return { k: p.k, sec: p.sec, label: p.label, v: x.na ? '' : normNum(x.v), na: !!x.na }; }) : [],
+    mpTipo: f.estado === 'prod' ? tv0.tipo : '', mpDetalle: f.estado === 'prod' ? tv0.det : '', tolvas: f.estado === 'prod' ? f.tolvas.map((x, i) => ({ n: TV[i] ? TV[i].n : 'Tolva', tipo: x.tipo, det: x.det, pct: normNum(x.pct) })) : [], obs: f.obs, puntos: f.estado === 'prod' ? vig.map(p => serial(f, p)) : [],
     creado: f.ex ? f.ex.creado : t, actualizado: t, hist: (f.ex ? (f.ex.hist || []).concat([{ at: t, by: S.ses.n }]) : []).slice(-10) };
   reg.completo = completo(reg); reg.nPuntos = reg.puntos.length; reg.nListos = reg.puntos.filter(listo).length;
   S.busy = true; paint();
@@ -304,12 +391,12 @@ async function consultar(cod) {
 
 /* ----- jefe ----- */
 function matCard(t) {
-  const L = matList(t), tt = t === 'Compuesto' ? 'Compuestos' : 'Reciclados';
-  return `<div class="card"><h3>${tt} disponibles</h3><div class="muted sm" style="margin:2px 0 8px">Es la lista que ve el operador. Los operadores pueden agregar nuevos al registrar; aquí los ordenas.</div>${L.map((c, i) => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(c)}</span><span class="row"><button class="btn ghost sm" data-a="mren" data-t="${t}" data-i="${i}">Renombrar</button><button class="btn ghost sm" style="color:var(--bad)" data-a="mdel" data-t="${t}" data-i="${i}">Eliminar</button></span></div>`).join('')}<div class="row" style="margin-top:8px"><input class="in" id="nm_${t}" placeholder="Nuevo ${t === 'Compuesto' ? 'compuesto' : 'reciclado'}"><button class="btn sm" data-a="madd" data-t="${t}">Agregar</button></div></div>`;
+  const L = matList(t), tt = t + 's';
+  return `<div class="card"><h3>${tt} disponibles</h3><div class="muted sm" style="margin:2px 0 8px">Es la lista que ve el operador. Los operadores pueden agregar nuevos al registrar; aquí los ordenas.</div>${L.map((c, i) => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(c)}</span><span class="row"><button class="btn ghost sm" data-a="mren" data-t="${t}" data-i="${i}">Renombrar</button><button class="btn ghost sm" style="color:var(--bad)" data-a="mdel" data-t="${t}" data-i="${i}">Eliminar</button></span></div>`).join('')}<div class="row" style="margin-top:8px"><input class="in" id="nm_${t}" placeholder="Nuevo ${t.toLowerCase()}"><button class="btn sm" data-a="madd" data-t="${t}">Agregar</button></div></div>`;
 }
 function dupPairs() {
   const out = [];
-  ['Compuesto', 'Reciclado'].forEach(t => { const L = matList(t); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (parecidos(L[i], L[j])) out.push({ t, a: L[i], b: L[j] }); });
+  ['Compuesto', 'Reciclado', 'Aditivo', 'Pigmento'].forEach(t => { const L = matList(t); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (parecidos(L[i], L[j])) out.push({ t, a: L[i], b: L[j] }); });
   return out;
 }
 function dupCard() {
@@ -327,18 +414,26 @@ function ajustesCard() {
   return h + `${A.msg ? `<div class="note" style="margin-top:8px">${A.msg}</div>` : ''}<div class="row" style="margin-top:8px"><button class="btn" data-a="ajok" ${n ? '' : 'disabled style="opacity:.5"'}>Aplicar ${n} ajuste${n === 1 ? '' : 's'}</button><button class="btn ghost" data-a="ajx">Cerrar</button></div></div>`;
 }
 async function planAjustes() {
-  const plan = [];
+  const plan = []; Object.keys(CATC).forEach(k => delete CATC[k]);
   for (const a of AJUSTES) {
-    delete CATS[a.maq]; const cat = await getCatalogo(a.maq), P = cat.puntos; let pts = [], st = 'ya';
-    if (a.op === 'del') pts = P.filter(p => clave(p.label) === clave(a.label) && (!a.sec || clave(p.sec) === clave(a.sec)));
+    const cat = CATC[a.maq] || (CATC[a.maq] = await (delete CATS[a.maq], getCatalogo(a.maq))), P = cat.puntos; let pts = [], st = 'ya';
+    const L = (p, l) => clave(p.label) === clave(l) && (!a.sec || clave(p.sec) === clave(a.sec));
+    if (a.op === 'del') pts = P.filter(p => L(p, a.label));
     else if (a.op === 'delsec') pts = P.filter(p => clave(p.sec) === clave(a.sec));
     else if (a.op === 'ren') { pts = P.filter(p => clave(p.label) === clave(a.label)); if (!pts.length && !P.some(p => clave(p.label) === clave(a.nuevo))) st = 'nf'; }
-    else if (a.op === 'add') { if (P.some(p => clave(p.label) === clave(a.nuevo))) st = 'ya'; else { pts = P.filter(p => clave(p.label) === clave(a.after)); if (!pts.length) st = 'nf'; } }
+    else if (a.op === 'tipo') { const all = P.filter(p => L(p, a.label)); if (!all.length) continue; pts = all.filter(p => (p.t || 'num') !== a.t); }
+    else if (a.op === 'dos') { const all = P.filter(p => clave(p.label) === clave(a.label)); pts = all; if (!all.length) st = P.some(p => clave(p.label) === clave(a.nuevo) && p.t === 'dos') ? 'ya' : 'nf'; }
+    else if (a.op === 'add') {
+      if (P.some(p => clave(p.label) === clave(a.nuevo) && clave(p.sec) === clave(a.sec))) st = 'ya';
+      else { const ref = a.after ? P.find(p => clave(p.label) === clave(a.after) && clave(p.sec) === clave(a.sec)) : P.find(p => clave(p.sec) === clave(a.sec)); if (ref) pts = [ref]; else st = 'nf'; }
+    } else if (a.op === 'repsec') { const sec = P.filter(p => clave(p.sec) === clave(a.sec)); if (sec.some(p => clave(p.label) === clave(a.primero))) st = 'ya'; else pts = sec; if (!sec.length && st === 'ya') st = 'nf'; }
     if (pts.length) st = 'pend';
     plan.push({ a, st, n: pts.length, ks: pts.map(p => p.k) });
   }
   return plan;
 }
+const CATC = {};
+const nk = (() => { let c = 0; return () => 'n' + Date.now().toString(36) + (c++).toString(36); })();
 async function aplicarAjustes() {
   const plan = S.aj.plan.filter(x => x.st === 'pend'), porMaq = {};
   plan.forEach(x => (porMaq[x.a.maq] = porMaq[x.a.maq] || []).push(x));
@@ -346,10 +441,14 @@ async function aplicarAjustes() {
   for (const maq of Object.keys(porMaq)) {
     delete CATS[maq]; const cat = await getCatalogo(maq);
     for (const x of porMaq[maq]) {
-      if (x.a.op === 'ren') cat.puntos.filter(p => x.ks.includes(p.k)).forEach(p => { p.label = x.a.nuevo; p.xl = ''; });
-      else if (x.a.op === 'add') { const i = cat.puntos.findIndex(p => p.k === x.ks[0]); if (i >= 0) cat.puntos.splice(i + 1, 0, { k: 'n' + Date.now().toString(36), sec: cat.puntos[i].sec, label: x.a.nuevo, xl: '', estado: 'vigente' }); }
-      else cat.puntos = cat.puntos.filter(p => !x.ks.includes(p.k));
-      (kRes[maq] = kRes[maq] || []).push(...(x.a.op === 'add' ? [] : x.ks)); hechos++;
+      const a = x.a, has = k => x.ks.includes(k);
+      if (a.op === 'ren') cat.puntos.filter(p => has(p.k)).forEach(p => { p.label = a.nuevo; p.xl = ''; });
+      else if (a.op === 'tipo') cat.puntos.filter(p => has(p.k)).forEach(p => { p.t = a.t; Object.assign(p, a.props || {}); });
+      else if (a.op === 'dos') cat.puntos.filter(p => has(p.k)).forEach(p => { p.t = 'dos'; p.label = a.nuevo; p.xl = ''; });
+      else if (a.op === 'add') { const i = cat.puntos.findIndex(p => p.k === x.ks[0]); if (i >= 0) cat.puntos.splice(a.after ? i + 1 : i, 0, { k: nk(), sec: cat.puntos[i].sec, label: a.nuevo, xl: '', estado: 'vigente', ...(a.props || {}) }); }
+      else if (a.op === 'repsec') { const i = cat.puntos.findIndex(p => has(p.k)), sec = cat.puntos[i].sec; cat.puntos = cat.puntos.filter(p => !has(p.k)); cat.puntos.splice(i, 0, ...a.nuevos.map(n => ({ k: nk(), sec, label: n[0], xl: '', estado: 'vigente', ...(n[1] ? { t: n[1], opts: n[2] } : {}) }))); }
+      else cat.puntos = cat.puntos.filter(p => !has(p.k));
+      (kRes[maq] = kRes[maq] || []).push(...(['add', 'tipo', 'dos'].includes(a.op) ? [] : x.ks)); hechos++;
     }
     await saveCat(cat, maq);
   }
@@ -408,7 +507,7 @@ function vJefe() {
       if (p.sec !== last) { last = p.sec; h += `<div class="row sp" style="margin-top:12px;padding:8px 10px;background:var(--navy-tint);border-radius:8px"><b>${esc(p.sec)}</b><button class="btn ghost sm" data-a="cdels" data-s="${secs.indexOf(p.sec)}">Eliminar sección</button></div>`; }
       const ret = p.estado === 'retirado';
       h += `<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row sp"><span><b>${esc(p.label)}</b></span>${pill(p.estado === 'vigente' ? 'ok' : p.estado === 'noaplica' ? 'warn' : 'bad', p.estado === 'vigente' ? 'Vigente' : p.estado === 'noaplica' ? 'No aplica' : 'Retirado')}</div>
-      <div class="row" style="margin-top:6px;flex-wrap:wrap">${ret ? '' : `<button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="vigente">Vigente</button><button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="noaplica">No aplica</button><button class="btn ghost sm" data-a="cren" data-k="${p.k}">Renombrar</button>`}<button class="btn ghost sm" data-a="cmov" data-k="${p.k}" data-v="-1" aria-label="Subir" title="Subir">▲</button><button class="btn ghost sm" data-a="cmov" data-k="${p.k}" data-v="1" aria-label="Bajar" title="Bajar">▼</button><button class="btn ghost sm" style="color:var(--bad)" data-a="cdelp" data-k="${p.k}">Eliminar</button></div>${S.modal && S.modal.t === 'ren' && S.modal.k === p.k ? `<div class="row" style="margin-top:6px"><input class="in" id="rnom" value="${esc(p.label)}"><button class="btn sm" data-a="crenOk" data-k="${p.k}">Guardar</button></div>` : ''}</div>`;
+      <div class="row" style="margin-top:6px;flex-wrap:wrap">${ret ? '' : `<button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="vigente">Vigente</button><button class="btn ghost sm" data-a="cest" data-k="${p.k}" data-v="noaplica">No aplica</button><button class="btn ghost sm" data-a="cren" data-k="${p.k}">Renombrar</button><select class="in" style="width:auto;padding:4px 6px;font-size:12px" data-ctipo="${p.k}" aria-label="Tipo de campo">${TIPOS.map(x => `<option value="${x[0]}" ${(p.t || 'num') === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select><button class="btn ghost sm" data-a="cheb" data-k="${p.k}" title="Repetir este punto por cada hebra">Hebras</button>`}<button class="btn ghost sm" data-a="cmov" data-k="${p.k}" data-v="-1" aria-label="Subir" title="Subir">▲</button><button class="btn ghost sm" data-a="cmov" data-k="${p.k}" data-v="1" aria-label="Bajar" title="Bajar">▼</button><button class="btn ghost sm" style="color:var(--bad)" data-a="cdelp" data-k="${p.k}">Eliminar</button></div>${S.modal && S.modal.t === 'ren' && S.modal.k === p.k ? `<div class="row" style="margin-top:6px"><input class="in" id="rnom" value="${esc(p.label)}"><button class="btn sm" data-a="crenOk" data-k="${p.k}">Guardar</button></div>` : ''}</div>`;
     });
     h += `<div style="padding-top:10px;border-top:1px solid var(--line)"><h3>Agregar punto nuevo</h3><label class="f2" for="nsec">Sección</label><select class="in" id="nsec">${secs.map(s => `<option>${esc(s)}</option>`).join('')}</select><label class="f2" for="nlab">Nombre y unidad</label><input class="in" id="nlab" placeholder="Ej. Temp. zona 5 (°C)"><button class="btn full" style="margin-top:8px" data-a="cadd">${ic('plus')} Agregar punto</button></div></div>`;
   }
@@ -418,10 +517,10 @@ function vJefe() {
     <div class="card"><h3>Fusionar duplicado</h3><label class="f2" for="fa">Nombre duplicado (se reemplaza)</label><select class="in" id="fa"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><label class="f2" for="fb">Nombre correcto (se conserva)</label><select class="in" id="fb"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><button class="btn full" style="margin-top:8px" data-a="fusion">Fusionar</button></div>`;
   }
   if (S.jtab === 'cfg') {
-    h += matCard('Compuesto') + matCard('Reciclado') + dupCard() + ajustesCard();
+    h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + dupCard() + ajustesCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.2</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.3</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -557,7 +656,10 @@ document.addEventListener('click', async e => {
     if (a === 'reg') { const m = b.dataset.m; return abrirReg(m); }
     if (a === 'est') { f.estado = v; return paint(); }
     if (a === 'mot') { f.motivo = v; return paint(); }
-    if (a === 'mpt') { f.mpTipo = v; f.mpDetalle = ''; return paint(); }
+    if (a === 'mpt') { const x = f.tolvas[+b.dataset.i]; x.tipo = v; x.det = ''; return paint(); }
+    if (a === 'opt') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}); x.v = x.v === v ? '' : v; return paint(); }
+    if (a === 'nm') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}), m = v === 'ACTIVADO' ? 'A' : 'D'; x.m = x.m === m ? '' : m; if (x.m === 'D') x.v = ''; return paint(); }
+    if (a === 'un') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}); x.un = x.un === v ? '' : v; return paint(); }
     if (a === 'sec') { f.open[v] = !f.open[v]; return paint(); }
     if (a === 'na') { const k = b.dataset.k; const x = f.vals[k] || (f.vals[k] = {}); x.na = !x.na; return paint(); }
     if (a === 'prop') { f.prop = f.prop === b.dataset.k ? null : b.dataset.k; f.propT = ''; f.pnom = ''; f.ptxt = ''; return paint(); }
@@ -578,7 +680,7 @@ document.addEventListener('click', async e => {
     }
     if (a === 'hcopy') {
       const rs = await store.get('registros', b.dataset.id); if (!rs) return; let n = 0;
-      (rs.puntos || []).forEach(p => { if (f.cat.puntos.some(q => q.k === p.k && q.estado === 'vigente') && !(f.vals[p.k] && (f.vals[p.k].na || String(f.vals[p.k].v || '').trim() !== ''))) { f.vals[p.k] = { v: p.v, na: !!p.na }; n++; } });
+      (rs.puntos || []).forEach(p => { const q = f.cat.puntos.find(z => z.k === p.k && z.estado === 'vigente'); if (q && !pready(f, q)) { Object.assign(f.vals, restore({ puntos: [p] }, f.cat)); n++; } });
       f.histOpen = false; toast(`Se copiaron ${n} valores: revísalos y corrige los que cambien`); return paint();
     }
     if (a === 'save') return guardarReg();
@@ -632,6 +734,13 @@ document.addEventListener('click', async e => {
       const cat = S.jdata.cat, P = cat.puntos, i = P.findIndex(q => q.k === b.dataset.k), d = +v, j = i + d;
       if (i < 0 || j < 0 || j >= P.length || P[j].sec !== P[i].sec) return toast(d < 0 ? 'Ya es el primero de su sección' : 'Ya es el último de su sección');
       [P[i], P[j]] = [P[j], P[i]]; await saveCat(cat, S.jf.maq); S._keep = true; return paint();
+    }
+    if (a === 'cheb') {
+      const cat = S.jdata.cat, i = cat.puntos.findIndex(q => q.k === b.dataset.k), p = cat.puntos[i]; if (!p) return;
+      const n = prompt('Nombres de las hebras, separados por coma (ej. A, B  o  1, 2, 3, 4).\nEl punto «' + p.label + '» se repetirá una vez por hebra.', '1, 2'); if (!n) return;
+      const H = n.split(',').map(x => x.trim()).filter(Boolean); if (H.length < 2) return toast('Escribe al menos dos hebras');
+      const nuevos = H.map((h, j) => ({ ...p, k: j === 0 ? p.k : 'n' + Date.now().toString(36) + j, label: `${p.label} · Hebra ${h}`, xl: '' }));
+      cat.puntos.splice(i, 1, ...nuevos); await saveCat(cat, S.jf.maq); toast('Punto repetido por hebra'); return paint();
     }
     if (a === 'cdelp') {
       const cat = S.jdata.cat, p = cat.puntos.find(q => q.k === b.dataset.k); if (!p || !confirm(`¿Eliminar «${p.label}» de ${S.jf.maq}?\n\nLos registros antiguos lo conservan. Esto no se puede deshacer.`)) return;
@@ -687,7 +796,10 @@ document.addEventListener('input', e => {
   if (t.id === 'idn') { S.ident.name = t.value; const g = $('#idgo'); if (g) { g.disabled = !identOk(); g.style.opacity = identOk() ? 1 : .5; } }
   else if (t.id === 'idc') S.ident.code = t.value;
   else if (f && t.id === 'cod') { f.codigo = t.value.trim(); $('#codmsg').innerHTML = codMsg(f.codigo); $('#cambio').innerHTML = cambioMsg(f); const hb = $('[data-a="hist"]'); if (hb) { hb.disabled = !PROD[f.codigo]; hb.style.opacity = PROD[f.codigo] ? 1 : .5; } }
-  else if (f && t.id === 'mpd') f.mpDetalle = t.value;
+  else if (f && t.dataset && t.dataset.tv !== undefined) f.tolvas[+t.dataset.tv].det = t.value;
+  else if (f && t.dataset && t.dataset.tp !== undefined) f.tolvas[+t.dataset.tp].pct = t.value;
+  else if (f && t.dataset && t.dataset.ad) { (f.vals[t.dataset.ad] || (f.vals[t.dataset.ad] = {})).ad = t.value; updCounts(); }
+  else if (f && t.dataset && t.dataset.dv) { (f.vals[t.dataset.dv] || (f.vals[t.dataset.dv] = {})).v = t.value; updCounts(); }
   else if (f && t.id === 'obs') f.obs = t.value;
   else if (f && t.id === 'pnom') f.pnom = t.value;
   else if (f && t.id === 'ptxt') f.ptxt = t.value;
@@ -695,12 +807,18 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, f = S.form;
-  if (f && t.id === 'mpd') { f.mpDetalle = t.value; return; }
+  if (f && t.dataset && (t.dataset.tv !== undefined || t.dataset.tp !== undefined || t.dataset.ad || t.dataset.dv)) return;
   if (f && t.dataset && t.dataset.k && t.tagName === 'INPUT') {
     const k = t.dataset.k; const nv = normNum(t.value); if (nv !== t.value) { t.value = nv; (f.vals[k] || (f.vals[k] = {})).v = nv; updCounts(); }
     const r = esAnormal(t.value, f.hist[k]), w = $('#w_' + k);
     if (w && r && f.anom[k] !== 'ok') { w.hidden = false; w.innerHTML = `Valor anormal para esta máquina. ¿Confirmas? (lo habitual está cerca de ${Math.round(r.m * 100) / 100})<div class="row"><button class="btn sm" data-a="confirm" data-k="${k}">Confirmar</button><button class="btn ghost sm" data-a="fix" data-k="${k}">Corregir</button></div>`; } else if (w) w.hidden = true;
     return;
+  }
+  if (t.dataset && t.dataset.ctipo && S.jdata && S.jdata.cat) {
+    (async () => { const cat = S.jdata.cat, p = cat.puntos.find(q => q.k === t.dataset.ctipo); if (!p) return; p.t = t.value;
+      if (p.t === 'sel') { const o = prompt('Escribe las opciones separadas por coma (ej. 4, 6)', (p.opts || []).join(', ')); p.opts = (o || '').split(',').map(x => x.trim()).filter(Boolean); if (!p.opts.length) { p.t = 'num'; } }
+      if (p.t === 'act') { if (confirm('¿Al marcar DESACTIVADO se anula el resto de los puntos de esta sección?\n\nAceptar = sí (ej. co-extrusora completa)\nCancelar = no, solo este punto')) p.dep = 'sec'; else delete p.dep; }
+      if (p.t === 'num') delete p.t; await saveCat(cat, S.jf.maq); toast('Tipo de campo guardado'); paint(); })(); return;
   }
   if (t.id === 'cm') { S.cons.m = t.value; S.cons.regs = null; return paint(); }
   if (t.id === 'jfecha') { S.jf.fecha = t.value; S.jdata = null; paint(); return cargarJ(); }

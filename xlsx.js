@@ -177,7 +177,8 @@ function rellenar(sh, sp) {
     const r = regs[t]; if (!r) continue;
     sh.height(6, 30); sh.height(7, 30);
     sh.text(cols[t] + '6', (r.operador || '') + ' · ' + r.horario, WRAPC);
-    sh.text(cols[t] + '7', r.estado === 'stop' ? '' : `${r.mpTipo || ''}${r.mpDetalle ? ': ' + r.mpDetalle : ''}`, WRAPC);
+    const tvs = (r.tolvas || []).filter(z => z.tipo || z.det), txt = tvs.length > 1 ? tvs.map(z => `${(z.n || 'Tolva').replace(/^Tolva /i, '').replace(/ \(.*$/, '')}: ${z.tipo || ''} ${z.det || ''}${z.pct ? ' ' + z.pct + '%' : ''}`.trim()).join('\n') : `${r.mpTipo || ''}${r.mpDetalle ? ': ' + r.mpDetalle : ''}`;
+    sh.text(cols[t] + '7', r.estado === 'stop' ? '' : txt, WRAPC); if (tvs.length > 1) { const rw = sh.row(7); if (rw) { const h = Math.max(+(rw.getAttribute('ht') || 15), 34 * tvs.length); rw.setAttribute('ht', h); rw.setAttribute('customHeight', '1'); } }
   }
   // Puntos de control: cada sección ocupa sus filas originales (en el orden del catálogo); si hay más puntos que filas, se insertan filas.
   (sp.removidas || []).forEach(r => sh.hideRow(r)); // filas sobrantes del libro original (se ocultan antes de mover nada)
@@ -204,7 +205,7 @@ function rellenar(sh, sp) {
     for (const t of turnos) { const rg = regs[t]; if (!rg || rg.estado === 'stop') continue;
       if (p.estado === 'noaplica') { sh.text(cols[t] + r, 'N/A', SHRINK); continue; }
       const pv = (rg.puntos || []).find(x => x.k === p.k); if (!pv) continue;
-      if (pv.na) sh.text(cols[t] + r, 'N/A', SHRINK); else if (pv.v !== undefined && String(pv.v).trim() !== '') sh.value(cols[t] + r, pv.v); }
+      if (pv.na) sh.text(cols[t] + r, 'N/A', SHRINK); else if (pv.ad) sh.text(cols[t] + r, `${pv.ad} · ${pv.v}`, SHRINK); else if (pv.v !== undefined && String(pv.v).trim() !== '') sh.value(cols[t] + r, pv.v); }
   }
   // detenciones en la primera fila de datos, y observaciones
   const obs = [];
