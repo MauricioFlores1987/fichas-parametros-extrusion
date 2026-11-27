@@ -59,7 +59,7 @@ export function resumenPuntos(puntos) { const n = puntos.length, l = puntos.filt
 export function completo(reg) {
   if (reg.estado === 'stop') return !!reg.motivo;
   const { n, l } = resumenPuntos(reg.puntos || []);
-  return !!reg.codigo && !!reg.mpTipo && !!(reg.mpDetalle || '').trim() && (reg.tolvas || []).every(t => t.tipo && (t.det || '').trim()) && n > 0 && l === n;
+  return !!reg.codigo && !!reg.mpTipo && !!(reg.mpDetalle || '').trim() && (reg.tolvas || []).every(t => t.off || (t.tipo && (t.det || '').trim())) && n > 0 && l === n;
 }
 // Estado de una máquina en un bloque (fecha+horario) a partir de sus registros y justificaciones.
 export function estadoBloque(regs, just) {

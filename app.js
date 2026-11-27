@@ -15,6 +15,8 @@ const TOLVAS = { E130: TOLVA2, E170: TOLVA2, E180: TOLVA2,
   E100: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora (pigmento / masterbatch)', m: ['Pigmento'] }],
   E120: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora (pigmento / masterbatch)', m: ['Pigmento'] }],
   E150: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora (pigmento / masterbatch)', m: ['Pigmento'] }] };
+const coextOff = f => { const a = f.cat.puntos.find(q => q.t === 'act' && q.dep === 'sec' && /co-?ex/i.test(q.sec)); return !!(a && f.vals[a.k] && f.vals[a.k].v === 'DESACTIVADO'); };
+const tolvaOff = (f, i) => i > 0 && !!((f.tolvas[i] && f.tolvas[i].off) || (/co-?extrusora/i.test(tolvasDe(f.maq)[i].n) && coextOff(f)));
 const tolvasDe = maq => TOLVAS[maq] || [{ n: 'Materia prima', m: C_R }];
 const TIPOS = [['num', 'Número'], ['text', 'Texto'], ['onoff', 'ON / OFF'], ['act', 'Activado / Desactivado'], ['nact', 'Número o Desactivado'], ['auto', 'Automático / 0 / Manual'], ['sel', 'Selector (opciones)'], ['dos', 'Dosificador de aditivo']];
 const OPTS = { onoff: ['ON', 'OFF'], act: ['ACTIVADO', 'DESACTIVADO'], auto: ['AUTOMÁTICO', '0', 'MANUAL'] };
@@ -48,6 +50,16 @@ const AJUSTES = [
   A_.dos('E150', 'Dosificador de pigmento (rpm)', NOMBRE_DOS + ' 1'), A_.add('E150', 'Extrusora', 'Dosificador de pigmento (rpm)', NOMBRE_DOS + ' 2', { t: 'dos' }),
   A_.dos('E160', 'Dosificador de pigmento (rpm)', NOMBRE_DOS), A_.dos('E170', 'Dosificador de pigmento (rpm)', NOMBRE_DOS),
   A_.dos('E180', 'Dosificador de cera (%)', NOMBRE_DOS),
+  // ----- 1.3.1: correcciones tras la revisión del respaldo del 27-nov
+  A_.tipo('E110', 'Dosificador de aditivo', 'dos'), A_.dos('E150', 'Dosificador de aditivo: hopper ratio (%)', NOMBRE_DOS + ' 1'),
+  A_.add('E150', 'Extrusora', 'Dosificador de aditivo: hopper ratio (%)', NOMBRE_DOS + ' 2', { t: 'dos' }), A_.dos('E160', 'Dosificador de aditivo (RPM o %)', NOMBRE_DOS),
+  { maq: 'E150', op: 'heb', label: 'Vacio Tina', names: ['Vacio Tina A', 'Vacio Tina B'], txt: 'Repetir «Vacio Tina» por tina: A y B' },
+  { maq: 'E160', op: 'heb', label: 'Velocidad Cm/ m', names: [1, 2, 3, 4].map(n => 'Velocidad Cm/ m · Lado ' + n), txt: 'Repetir «Velocidad Cm/ m» por hebra (Lado 1 a 4)' },
+  { maq: 'E160', op: 'heb', label: 'Vacio Tina BAR', names: [1, 2, 3, 4].map(n => 'Vacio Tina BAR · Lado ' + n), txt: 'Repetir «Vacio Tina BAR» por hebra (Lado 1 a 4)' },
+  { maq: '*', op: 'resolver', txt: 'Marcar como resueltas las propuestas ya cubiertas por las versiones 1.3 y 1.3.1', items: [
+    ['E130', 'Empostada'], ['E140', 'Brillo 1'], ['E150', 'Tº Cabezal C-Z12'], ['E150', 'Tº Cabezal C-Z13'], ['E150', 'Tº Cabezal C-Z14'], ['E150', 'Vacio Tina'],
+    ['E160', 'Velocidad Cm/ m'], ['E160', 'Vacio Tina BAR'], ['E180', 'Fresa'], ['E180', 'Rotor'], ['E180', 'Aspirador'], ['E180', 'Dosificador de cera (%)'], ['E40', 'Dosificador de cera (%)'],
+    ['E51', 'Dosificador de pigmento (rpm)'], ['E60', 'Presión caterpillar (bar)'], ['E60', 'Presión deslizamiento (bar)'], ['E70', 'Dosificador de pigmento (rpm)']] },
   // ----- 1.3a: Activado / Desactivado
   A_.tipo('E140', 'Brillo 1', 'nact'), A_.tipo('E60', 'Presión caterpillar (bar)', 'nact'), A_.tipo('E60', 'Presión deslizamiento (bar)', 'nact'),
   ...['E150', 'E160'].flatMap(m => ['C-Z12', 'C-Z13', 'C-Z14'].map(z => A_.tipo(m, 'Tº Cabezal ' + z, 'nact'))),
@@ -257,7 +269,7 @@ async function abrirReg(maq) {
   try {
     const cat = await getCatalogo(maq), fecha = docFecha(now(), S.ses.h), id = `${maq}_${fecha}_${S.ses.t}`;
     const [ex, doc, hist] = await Promise.all([store.get('registros', id), store.query('registros', [['maq', '==', maq], ['fecha', '==', fecha]]), histFor(maq)]);
-    const vals = restore(ex, cat), TV = tolvasDe(maq), tolvas = TV.map((tv, i) => { const e = ex && ex.tolvas && ex.tolvas[i]; return e ? { tipo: e.tipo || '', det: matShow(e.det || ''), pct: e.pct || '' } : (i === 0 && ex ? { tipo: ex.mpTipo || '', det: matShow(ex.mpDetalle || ''), pct: '' } : { tipo: tv.m.length === 1 ? tv.m[0] : '', det: '', pct: '' }); });
+    const vals = restore(ex, cat), TV = tolvasDe(maq), tolvas = TV.map((tv, i) => { const e = ex && ex.tolvas && ex.tolvas[i]; return e ? { tipo: e.tipo || '', det: matShow(e.det || ''), pct: e.pct || '', off: !!e.off } : (i === 0 && ex ? { tipo: ex.mpTipo || '', det: matShow(ex.mpDetalle || ''), pct: '' } : { tipo: tv.m.length === 1 ? tv.m[0] : '', det: '', pct: '' }); });
     const ro = !!ex && opName(ex.operador) !== opName(S.ses.n) && !S.jefe;
     S.form = { maq, fecha, id, cat, ex, doc, hist, ro, estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', codigo: ex ? ex.codigo || '' : '', tolvas, obs: ex ? ex.obs || '' : '', vals, open: { 0: true }, anom: {}, prop: null, histOpen: false };
     S.view = 'reg';
@@ -319,9 +331,11 @@ function vReg() {
   }
   h += `<div class="card"><label class="f2" style="margin-top:0" for="cod">Código de producto</label><input class="in" id="cod" ${ro} inputmode="numeric" placeholder="Ej. 50573" value="${esc(f.codigo)}" autocomplete="off"><div id="codmsg" class="sm" style="margin-top:6px">${codMsg(f.codigo)}</div><div id="cambio">${cambioMsg(f)}</div>
 `;
-  tolvasDe(f.maq).forEach((tv, i) => { const x = f.tolvas[i] || (f.tolvas[i] = { tipo: '', det: '', pct: '' }), L = matList(x.tipo || tv.m[0]).filter(n => !(tv.f && x.tipo === 'Compuesto') || tv.f.test(n));
-    h += `<label class="f2">${esc(tv.n)}</label>${tv.m.length > 1 ? `<div class="seg" role="group" aria-label="Tipo de material de ${esc(tv.n)}">${tv.m.map(t => `<button data-a="mpt" data-i="${i}" data-v="${t}" ${ro} aria-pressed="${x.tipo === t}">${t}</button>`).join('')}</div>` : ''}`;
-    if (x.tipo) h += `<label class="f2" for="tvd_${i}">${x.tipo === 'Compuesto' ? '¿Qué compuesto es?' : x.tipo === 'Reciclado' ? '¿Qué tipo de reciclado es?' : x.tipo === 'Pigmento' ? '¿Qué pigmento o masterbatch es?' : '¿Qué material es?'}</label><div class="row"><input class="in" id="tvd_${i}" data-tv="${i}" ${ro} list="tvl_${i}" placeholder="Toca para elegir de la lista o escribe uno" value="${esc(x.det)}" autocomplete="off">${tv.pct ? `<input class="in" id="tvp_${i}" data-tp="${i}" ${ro} inputmode="decimal" placeholder="%" style="max-width:90px" value="${esc(x.pct)}" aria-label="Porcentaje">` : ''}</div><datalist id="tvl_${i}">${L.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  tolvasDe(f.maq).forEach((tv, i) => { const x = f.tolvas[i] || (f.tolvas[i] = { tipo: '', det: '', pct: '' }), auto = tolvaOff(f, i) && !x.off, off = !!x.off || auto, L = matList(x.tipo || tv.m[0]).filter(n => !(tv.f && x.tipo === 'Compuesto') || tv.f.test(n));
+    h += `<label class="f2">${esc(tv.n)}</label>`;
+    if (tv.m.length > 1 || i > 0) h += `<div class="seg" role="group" aria-label="Tipo de material de ${esc(tv.n)}">${tv.m.map(t => `<button data-a="mpt" data-i="${i}" data-v="${t}" ${ro} aria-pressed="${!off && x.tipo === t}">${t}</button>`).join('')}${i > 0 ? `<button data-a="tvoff" data-i="${i}" ${ro || (auto ? 'disabled' : '')} aria-pressed="${off}">No se utiliza</button>` : ''}</div>`;
+    if (off) h += `<div class="muted sm" style="margin-top:6px">${auto ? 'La co-extrusora está desactivada: esta tolva queda como «No se utiliza».' : 'Esta tolva hoy no se utiliza: no necesitas indicar material.'}</div>`;
+    else if (x.tipo) h += `<label class="f2" for="tvd_${i}">${x.tipo === 'Compuesto' ? '¿Qué compuesto es?' : x.tipo === 'Reciclado' ? '¿Qué tipo de reciclado es?' : x.tipo === 'Pigmento' ? '¿Qué pigmento o masterbatch es?' : '¿Qué material es?'}</label><div class="row"><input class="in" id="tvd_${i}" data-tv="${i}" ${ro} list="tvl_${i}" placeholder="Toca para elegir de la lista o escribe uno" value="${esc(x.det)}" autocomplete="off">${tv.pct ? `<input class="in" id="tvp_${i}" data-tp="${i}" ${ro} inputmode="decimal" placeholder="%" style="max-width:90px" value="${esc(x.pct)}" aria-label="Porcentaje">` : ''}</div><datalist id="tvl_${i}">${L.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
   });
   h += `<datalist id="adl">${matList('Aditivo').map(n => `<option value="${esc(n)}">`).join('')}</datalist><div class="muted sm" style="margin-top:4px">Si no está en la lista, escríbelo: queda agregado para todos.</div>`;
   h += `<button class="btn ghost full sm" style="margin-top:12px" data-a="hist" ${PROD[f.codigo] ? '' : 'disabled style="opacity:.5;margin-top:12px"'}>${ic('search')} Última vez que corrió este producto</button><div id="histp">${f.histOpen && PROD[f.codigo] ? '<div class="note" style="margin-top:8px">Buscando…</div>' : ''}</div></div>`;
@@ -344,12 +358,12 @@ async function guardarReg() {
   const f = S.form; if (!f || f.ro) return;
   if (f.estado === 'stop' && !f.motivo) return toast('Elige el motivo de la detención');
   if (f.estado === 'prod' && f.codigo && !PROD[f.codigo]) return toast('Ese código no existe en la base de productos');
-  if (f.estado === 'prod') for (let i = 0; i < f.tolvas.length; i++) { const x = f.tolvas[i]; if (x.tipo && x.det.trim()) x.det = await asegurarMaterial(x.tipo, x.det); }
+  if (f.estado === 'prod') for (let i = 0; i < f.tolvas.length; i++) { const x = f.tolvas[i]; if (tolvaOff(f, i)) { x.off = true; x.tipo = ''; x.det = ''; x.pct = ''; } if (!x.off && x.tipo && x.det.trim()) x.det = await asegurarMaterial(x.tipo, x.det); }
   if (f.estado === 'prod') for (const p of f.cat.puntos) { const x = f.vals[p.k]; if (p.t === 'dos' && x && x.ad && x.ad.trim()) x.ad = await asegurarMaterial('Aditivo', x.ad); }
   const tv0 = f.tolvas[0] || { tipo: '', det: '' }, TV = tolvasDe(f.maq);
   const t = iso(), vig = f.cat.puntos.filter(p => p.estado === 'vigente');
   const reg = { id: f.id, maq: f.maq, fecha: f.fecha, turno: S.ses.t, horario: S.ses.h, operador: f.ex ? f.ex.operador : S.ses.n, estado: f.estado, motivo: f.estado === 'stop' ? f.motivo : '', codigo: f.estado === 'prod' ? f.codigo : '', producto: f.estado === 'prod' ? (PROD[f.codigo] || '') : '',
-    mpTipo: f.estado === 'prod' ? tv0.tipo : '', mpDetalle: f.estado === 'prod' ? tv0.det : '', tolvas: f.estado === 'prod' ? f.tolvas.map((x, i) => ({ n: TV[i] ? TV[i].n : 'Tolva', tipo: x.tipo, det: x.det, pct: normNum(x.pct) })) : [], obs: f.obs, puntos: f.estado === 'prod' ? vig.map(p => serial(f, p)) : [],
+    mpTipo: f.estado === 'prod' ? tv0.tipo : '', mpDetalle: f.estado === 'prod' ? tv0.det : '', tolvas: f.estado === 'prod' ? f.tolvas.map((x, i) => ({ n: TV[i] ? TV[i].n : 'Tolva', tipo: x.tipo, det: x.det, pct: normNum(x.pct), ...(x.off ? { off: true } : {}) })) : [], obs: f.obs, puntos: f.estado === 'prod' ? vig.map(p => serial(f, p)) : [],
     creado: f.ex ? f.ex.creado : t, actualizado: t, hist: (f.ex ? (f.ex.hist || []).concat([{ at: t, by: S.ses.n }]) : []).slice(-10) };
   reg.completo = completo(reg); reg.nPuntos = reg.puntos.length; reg.nListos = reg.puntos.filter(listo).length;
   S.busy = true; paint();
@@ -404,24 +418,30 @@ function dupCard() {
   const P = dupPairs();
   return `<div class="card"><h3>Posibles duplicados</h3>${P.length ? P.map((p, n) => `<div style="padding:8px 0;border-top:1px solid var(--line)"><span class="pill mut">${p.t}</span> <b>${esc(p.a)}</b> ≈ <b>${esc(p.b)}</b><div class="row wrap" style="margin-top:6px"><button class="btn sm" data-a="mfus" data-n="${n}" data-keep="a">Dejar «${esc(p.a)}»</button><button class="btn sm" data-a="mfus" data-n="${n}" data-keep="b">Dejar «${esc(p.b)}»</button></div></div>`).join('') + '<div class="muted sm" style="margin-top:6px">Al fusionar, los registros antiguos se muestran con el nombre que dejes.</div>' : '<div class="muted sm" style="margin-top:6px">No se encontraron duplicados.</div>'}<button class="btn ghost sm" style="margin-top:8px" data-a="mdupx">Cerrar</button></div>`;
 }
+function repCard() {
+  const R = S.rep;
+  return `<div class="card"><h3>Registros incompletos por tolva sin uso</h3><div class="muted sm" style="margin:2px 0 8px">Busca registros que solo quedaron «incompletos» porque una tolva secundaria sin uso estaba vacía, y los marca como completos (tolva «No se utiliza»). Los que tienen otros puntos faltantes no se tocan.</div>${R == null ? '<button class="btn sec full" data-a="repver">Buscar registros</button>' : `<div class="note">${R.busy ? 'Trabajando…' : R.done ? `Listo: ${R.n} registro${R.n === 1 ? '' : 's'} corregido${R.n === 1 ? '' : 's'}.` : `Se encontraron <b>${R.n}</b> registro${R.n === 1 ? '' : 's'} para corregir.`}</div>${!R.busy && !R.done && R.n ? '<button class="btn full" style="margin-top:8px" data-a="repok">Corregir ahora</button>' : ''}<button class="btn ghost sm" style="margin-top:8px" data-a="repx">Cerrar</button>`}</div>`;
+}
 function ajustesCard() {
   const A = S.aj;
   let h = `<div class="card"><h3>Ajustes acordados</h3><div class="muted sm" style="margin:2px 0 8px">Aplica de una vez los cambios de catálogo acordados. Se puede repetir sin riesgo: lo ya aplicado se omite. Haz antes un respaldo (pestaña Exportar).</div>`;
   if (!A) return h + '<button class="btn sec full" data-a="ajver">Ver qué se aplicaría</button></div>';
   if (A.busy) return h + '<div class="note">Trabajando…</div></div>';
-  h += A.plan.map(x => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span class="sm"><b>${x.a.maq}</b> · ${esc(x.a.txt)}</span>${pill(x.st === 'pend' ? 'warn' : x.st === 'ya' ? 'ok' : 'bad', x.st === 'pend' ? (x.n > 1 ? x.n + ' puntos' : 'Por aplicar') : x.st === 'ya' ? 'Ya aplicado' : 'No encontrado')}</span></div>`).join('');
+  h += A.plan.map(x => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span class="sm"><b>${x.a.maq}</b> · ${esc(x.a.txt)}</span>${pill(x.st === 'pend' ? 'warn' : x.st === 'ya' ? 'ok' : 'bad', x.st === 'pend' ? (x.a.op === 'resolver' ? x.n + ' propuestas' : x.n > 1 ? x.n + ' puntos' : 'Por aplicar') : x.st === 'ya' ? 'Ya aplicado' : 'No encontrado')}</span></div>`).join('');
   const n = A.plan.filter(x => x.st === 'pend').length;
   return h + `${A.msg ? `<div class="note" style="margin-top:8px">${A.msg}</div>` : ''}<div class="row" style="margin-top:8px"><button class="btn" data-a="ajok" ${n ? '' : 'disabled style="opacity:.5"'}>Aplicar ${n} ajuste${n === 1 ? '' : 's'}</button><button class="btn ghost" data-a="ajx">Cerrar</button></div></div>`;
 }
 async function planAjustes() {
-  const plan = []; Object.keys(CATC).forEach(k => delete CATC[k]);
+  const plan = []; Object.keys(CATC).forEach(k => delete CATC[k]); const PP = (await store.list('propuestas')).filter(p => p.estado === 'pend');
   for (const a of AJUSTES) {
+    if (a.op === 'resolver') { const ids = PP.filter(p => a.items.some(it => it[0] === p.maq && clave(it[1]) === clave(p.label))).map(p => p.id); plan.push({ a, st: ids.length ? 'pend' : 'ya', n: ids.length, ks: [], ids }); continue; }
     const cat = CATC[a.maq] || (CATC[a.maq] = await (delete CATS[a.maq], getCatalogo(a.maq))), P = cat.puntos; let pts = [], st = 'ya';
     const L = (p, l) => clave(p.label) === clave(l) && (!a.sec || clave(p.sec) === clave(a.sec));
     if (a.op === 'del') pts = P.filter(p => L(p, a.label));
     else if (a.op === 'delsec') pts = P.filter(p => clave(p.sec) === clave(a.sec));
     else if (a.op === 'ren') { pts = P.filter(p => clave(p.label) === clave(a.label)); if (!pts.length && !P.some(p => clave(p.label) === clave(a.nuevo))) st = 'nf'; }
     else if (a.op === 'tipo') { const all = P.filter(p => L(p, a.label)); if (!all.length) continue; pts = all.filter(p => (p.t || 'num') !== a.t); }
+    else if (a.op === 'heb') { pts = P.filter(p => clave(p.label) === clave(a.label)); if (!pts.length) st = P.some(p => clave(p.label) === clave(a.names[0])) ? 'ya' : 'nf'; }
     else if (a.op === 'dos') { const all = P.filter(p => clave(p.label) === clave(a.label)); pts = all; if (!all.length) st = P.some(p => clave(p.label) === clave(a.nuevo) && p.t === 'dos') ? 'ya' : 'nf'; }
     else if (a.op === 'add') {
       if (P.some(p => clave(p.label) === clave(a.nuevo) && clave(p.sec) === clave(a.sec))) st = 'ya';
@@ -435,7 +455,7 @@ async function planAjustes() {
 const CATC = {};
 const nk = (() => { let c = 0; return () => 'n' + Date.now().toString(36) + (c++).toString(36); })();
 async function aplicarAjustes() {
-  const plan = S.aj.plan.filter(x => x.st === 'pend'), porMaq = {};
+  const plan = S.aj.plan.filter(x => x.st === 'pend' && x.a.op !== 'resolver'), porMaq = {};
   plan.forEach(x => (porMaq[x.a.maq] = porMaq[x.a.maq] || []).push(x));
   const kRes = {}; let hechos = 0;
   for (const maq of Object.keys(porMaq)) {
@@ -445,10 +465,11 @@ async function aplicarAjustes() {
       if (a.op === 'ren') cat.puntos.filter(p => has(p.k)).forEach(p => { p.label = a.nuevo; p.xl = ''; });
       else if (a.op === 'tipo') cat.puntos.filter(p => has(p.k)).forEach(p => { p.t = a.t; Object.assign(p, a.props || {}); });
       else if (a.op === 'dos') cat.puntos.filter(p => has(p.k)).forEach(p => { p.t = 'dos'; p.label = a.nuevo; p.xl = ''; });
+      else if (a.op === 'heb') { const i = cat.puntos.findIndex(p => has(p.k)), p0 = cat.puntos[i]; cat.puntos.splice(i, 1, ...a.names.map((nm, j) => ({ ...p0, k: j === 0 ? p0.k : nk(), label: nm, xl: '' }))); }
       else if (a.op === 'add') { const i = cat.puntos.findIndex(p => p.k === x.ks[0]); if (i >= 0) cat.puntos.splice(a.after ? i + 1 : i, 0, { k: nk(), sec: cat.puntos[i].sec, label: a.nuevo, xl: '', estado: 'vigente', ...(a.props || {}) }); }
       else if (a.op === 'repsec') { const i = cat.puntos.findIndex(p => has(p.k)), sec = cat.puntos[i].sec; cat.puntos = cat.puntos.filter(p => !has(p.k)); cat.puntos.splice(i, 0, ...a.nuevos.map(n => ({ k: nk(), sec, label: n[0], xl: '', estado: 'vigente', ...(n[1] ? { t: n[1], opts: n[2] } : {}) }))); }
       else cat.puntos = cat.puntos.filter(p => !has(p.k));
-      (kRes[maq] = kRes[maq] || []).push(...(['add', 'tipo', 'dos'].includes(a.op) ? [] : x.ks)); hechos++;
+      (kRes[maq] = kRes[maq] || []).push(...(['add', 'tipo', 'dos', 'heb'].includes(a.op) ? [] : x.ks)); hechos++;
     }
     await saveCat(cat, maq);
   }
@@ -457,7 +478,18 @@ async function aplicarAjustes() {
     const props = (await store.query('propuestas', [['maq', '==', maq]])).filter(p => p.estado === 'pend' && kRes[maq].includes(p.k));
     for (const p of props) { await store.update('propuestas', p.id, { estado: 'ok', resuelta: iso(), por: 'Ajustes acordados' }); res++; }
   }
+  for (const x of S.aj.plan.filter(z => z.st === 'pend' && z.a.op === 'resolver')) for (const id of x.ids) { await store.update('propuestas', id, { estado: 'ok', resuelta: iso(), por: 'Resuelta por las versiones 1.3' }); res++; hechos++; }
   return { hechos, res };
+}
+// Registros que quedaron incompletos solo porque una tolva secundaria sin uso estaba vacía
+async function tolvasVacias(aplicar) {
+  const regs = await store.list('registros'), fix = [];
+  regs.filter(r => r.estado === 'prod' && !r.completo && (r.tolvas || []).some((t, i) => i > 0 && !t.off && !(t.tipo && String(t.det || '').trim()))).forEach(r => {
+    const c = { ...r, tolvas: r.tolvas.map((t, i) => i > 0 && !t.off && !(t.tipo && String(t.det || '').trim()) ? { ...t, tipo: '', det: '', pct: '', off: true } : t) };
+    if (completo(c)) fix.push(c);
+  });
+  if (aplicar) for (const c of fix) await store.update('registros', c.id, { tolvas: c.tolvas, completo: true });
+  return fix.length;
 }
 function xlsxSimple(nombreHoja, filas, anchos) {
   const JS = globalThis.JSZip, z = new JS(), x = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
@@ -517,10 +549,10 @@ function vJefe() {
     <div class="card"><h3>Fusionar duplicado</h3><label class="f2" for="fa">Nombre duplicado (se reemplaza)</label><select class="in" id="fa"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><label class="f2" for="fb">Nombre correcto (se conserva)</label><select class="in" id="fb"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><button class="btn full" style="margin-top:8px" data-a="fusion">Fusionar</button></div>`;
   }
   if (S.jtab === 'cfg') {
-    h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + dupCard() + ajustesCard();
+    h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + dupCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.3</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.3.1</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -656,7 +688,8 @@ document.addEventListener('click', async e => {
     if (a === 'reg') { const m = b.dataset.m; return abrirReg(m); }
     if (a === 'est') { f.estado = v; return paint(); }
     if (a === 'mot') { f.motivo = v; return paint(); }
-    if (a === 'mpt') { const x = f.tolvas[+b.dataset.i]; x.tipo = v; x.det = ''; return paint(); }
+    if (a === 'mpt') { const x = f.tolvas[+b.dataset.i]; x.tipo = v; x.det = ''; x.off = false; return paint(); }
+    if (a === 'tvoff') { const x = f.tolvas[+b.dataset.i]; x.off = !x.off; if (x.off) { x.tipo = ''; x.det = ''; x.pct = ''; } return paint(); }
     if (a === 'opt') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}); x.v = x.v === v ? '' : v; return paint(); }
     if (a === 'nm') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}), m = v === 'ACTIVADO' ? 'A' : 'D'; x.m = x.m === m ? '' : m; if (x.m === 'D') x.v = ''; return paint(); }
     if (a === 'un') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}); x.un = x.un === v ? '' : v; return paint(); }
@@ -772,6 +805,9 @@ document.addEventListener('click', async e => {
     }
     if (a === 'ajver') { S.aj = { busy: true, plan: [] }; paint(); S.aj = { plan: await planAjustes() }; return paint(); }
     if (a === 'ajx') { S.aj = null; return paint(); }
+    if (a === 'repver') { S.rep = { busy: true }; paint(); S.rep = { n: await tolvasVacias(false) }; return paint(); }
+    if (a === 'repok') { S.rep = { busy: true }; paint(); S.rep = { n: await tolvasVacias(true), done: true }; return paint(); }
+    if (a === 'repx') { S.rep = null; return paint(); }
     if (a === 'ajok') {
       if (!confirm('¿Aplicar los ajustes acordados al catálogo?')) return;
       S.aj.busy = true; paint(); const r = await aplicarAjustes(); const plan = await planAjustes(); S.aj = { plan, msg: `Listo: ${r.hechos} ajuste${r.hechos === 1 ? '' : 's'} aplicado${r.hechos === 1 ? '' : 's'}; ${r.res} propuesta${r.res === 1 ? '' : 's'} marcada${r.res === 1 ? '' : 's'} como resuelta${r.res === 1 ? '' : 's'}.` }; return paint();
