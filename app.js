@@ -31,6 +31,7 @@ const A_ = {
 };
 const NOMBRE_DOS = 'Dosificador de aditivo';
 const I_ = (l, o = {}) => ({ l, ...o });
+const CICLOS_E130 = ['1 · Descarga tubos', '2 · Copla lisa', '3 · Presión externa insertos adentro', '4 · Presión externa insertos afuera', '5 · Tampón atrás'];
 const CICLOS_E40 = ['1 · Traslado', '2 · Campana lisa', '3 · Presión externa insertos adentro', '4 · Presión externa insertos afuera', '5 · Tampón atrás'];
 const AJUSTES = [
   { maq: 'E130', op: 'del', label: 'Back pressure inlet 2 (bar)', txt: 'Eliminar «Back pressure inlet 2 (bar)»' },
@@ -79,12 +80,16 @@ const AJUSTES = [
       ['Retardo 1 / Delay time 1 (s)'], ['Retardo 2 / Delay time 2 (s)'], ['Retardo 3 / Delay time 3 (s)'], ['Retardo 4 / Delay time 4 (s)']] },
   // ----- 1.3.2
   ...['Int. Heat', 'Int. Heat 1 (°C) (S/CALEF. INT)', 'Int. Heat 2 (°C)(S/CALEF.T.CUPLA)', 'T° agua tina 3 (°C)', 'T° agua tina 4 (°C)'].map(l => A_.del('E51', l)),
-  { maq: 'E100', op: 'rebuild', sec: 'Sierra', txt: 'Sierra SICA: actualizar nombres y tipos según la pantalla y agregar Longitud 1, 2 y 3 (estado + mm); no se elimina ningún punto (20 en total)', items: [
-    I_('Impulsos rotor lama (1 rev = 100)', { from: 'Pag 1 Impulsos Rotor Lama' }), I_('Vel. carro (m/min)', { from: 'Pag 1 Vel. carro (m/min)' }), I_('Retraso cierre morsas (s)', { from: 'Pag 1 Retraso cierre morsas (s)' }),
-    I_('Funcionamiento Rotor (F1)', { from: 'Pag 2 Func. Rotor', t: 'auto' }), I_('Funcionamiento Fresa/Bomba (F2)', { from: 'Pag 2 Func. Fresa/Bba', t: 'auto' }),
-    ...[1, 2, 3].flatMap(n => [I_(`Longitud ${n} · Estado (F${n})`, { t: 'act' }), I_(`Longitud ${n} · Valor (mm)`, { noanom: true })]),
-    I_('Vel. Max. Carro (m/min)'), I_('Vel. Man. Carro (m/min)'), I_('Vel. Max. Sincronización (m/min)'), I_('Vel. Retorno (m/min)'), I_('Vel. Desaceleración (m/min)'), I_('Desarr. Encoder Maestr (imp/min)'),
-    I_('Tipo Sincronización (F2)', { from: 'Tipo Sincronización', t: 'text' }), I_('Control Par (F3)', { from: 'Control Par', t: 'act' }), I_('Reg. Presión Mordazas Bloca Tubo')] },
+  { maq: 'E100', op: 'rebuild', sec: 'Sierra', txt: 'Sierra de E100: selector «Sierra utilizada» (SICA o JWELL), puntos SICA actualizados (20) y sierra JWELL nueva (13)', items: [
+    I_('Sierra utilizada', { t: 'sel', opts: ['SICA', 'JWELL'], sw: true }),
+    ...[['Impulsos rotor lama (1 rev = 100)', 'Pag 1 Impulsos Rotor Lama'], ['Vel. carro (m/min)', 'Pag 1 Vel. carro (m/min)'], ['Retraso cierre morsas (s)', 'Pag 1 Retraso cierre morsas (s)']].map(([l, f2]) => I_('SICA · ' + l, { g: 'SICA', from: l, from2: f2 })),
+    I_('SICA · Funcionamiento Rotor (F1)', { g: 'SICA', t: 'auto', from: 'Funcionamiento Rotor (F1)', from2: 'Pag 2 Func. Rotor' }), I_('SICA · Funcionamiento Fresa/Bomba (F2)', { g: 'SICA', t: 'auto', from: 'Funcionamiento Fresa/Bomba (F2)', from2: 'Pag 2 Func. Fresa/Bba' }),
+    ...[1, 2, 3].flatMap(n => [I_(`SICA · Longitud ${n} · Estado (F${n})`, { g: 'SICA', t: 'act', from: `Longitud ${n} · Estado (F${n})` }), I_(`SICA · Longitud ${n} · Valor (mm)`, { g: 'SICA', noanom: true, from: `Longitud ${n} · Valor (mm)` })]),
+    ...['Vel. Max. Carro (m/min)', 'Vel. Man. Carro (m/min)', 'Vel. Max. Sincronización (m/min)', 'Vel. Retorno (m/min)', 'Vel. Desaceleración (m/min)', 'Desarr. Encoder Maestr (imp/min)'].map(l => I_('SICA · ' + l, { g: 'SICA', from: l })),
+    I_('SICA · Tipo Sincronización (F2)', { g: 'SICA', t: 'text', from: 'Tipo Sincronización (F2)', from2: 'Tipo Sincronización' }), I_('SICA · Control Par (F3)', { g: 'SICA', t: 'act', from: 'Control Par (F3)', from2: 'Control Par' }),
+    I_('SICA · Reg. Presión Mordazas Bloca Tubo', { g: 'SICA', from: 'Reg. Presión Mordazas Bloca Tubo' }),
+    ...['Longitud de tubo / Pipe length · SV (mm)', 'Longitud de empuje / Push length · SV (mm)', 'Tiempo de corte / Cutting time (s)', 'Circunferencia rueda encoder / Encoder wheel circumference (mm)', 'Pulsos encoder / Encoder pulses (p)', 'Tiempo de recarga / Refill time (s)', 'Coeficiente avance carro / Car walking coefficient',
+      'Retardo de avance / Delay walking (ms)', 'Liberación de presión / Press release (s)', 'Retorno a alta velocidad / Return to high speed (Hz)', 'Retorno a baja velocidad / Return low speed (Hz)', 'Retardo de retorno 1 / Delay return 1 (s)', 'Retardo de retorno 2 / Delay return 2 (s)'].map(l => I_('JWELL · ' + l, { g: 'JWELL', ...(/Longitud/.test(l) ? { noanom: true } : {}) }))] },
   { maq: 'E40', op: 'rebuild', sec: 'Abocardadora', txt: 'Abocardadora E40: reemplazar por la pantalla de operación automática (14 puntos) y conservar Resistencia horno y Amperajes 1 a 3 (18 en total)', items: [
     I_('Ciclo seleccionado (SEL. CICLO)', { t: 'sel', opts: CICLOS_E40 }), I_('Temperatura horno · SP (°C)', { from: 'Regulador térmico horno (C)' }), I_('Temperatura horno · real (°C)'),
     I_('Resistencia horno'), I_('Amperaje 1 (A)'), I_('Amperaje 2 (A)'), I_('Amperaje 3 (A)'),
@@ -92,6 +97,30 @@ const AJUSTES = [
     I_('Tiempo calentamiento horno (s)', { from: 'TMR - tiempo calentamiento horno' }), I_('Tiempo abocardado (s)', { from: 'TMR - Abocardado (s)' }), I_('Tiempo presión exterior (s)', { from: 'DB 0 - Tiempo presion ext.' }),
     I_('Cota abocardado carro (mm)', { from: 'DB 1 - Cota carro abocardado' }), I_('Retardo salida carro (s)'),
     I_('Central hidráulica', { t: 'onoff' }), I_('Compresor', { t: 'onoff' }), I_('Seguro molde', { t: 'sel', opts: ['HABILITADO', 'DESHABILITADO'] })] },
+  // ----- 1.3.3
+  { maq: 'E130', op: 'rebuild', sec: 'Abocardadora', txt: 'Abocardadora E130: ajustar a la pantalla y al tablero (23 puntos) y eliminar lo que no aparece', items: [
+    I_('Modo (AUT-0-MAN)', { t: 'auto' }), I_('Ciclo seleccionado', { from: 'Ciclo', t: 'sel', opts: CICLOS_E130 }),
+    I_('Retardo partida oruga (s)', { from: 'Tiempo de retraso arrastre (s)' }), I_('Retardo detención oruga (×10 ms)'), I_('Emergencia arrastre (s)', { from: 'Tiempo de emerg. arrastre (s)' }),
+    I_('Calentamiento horno (s)', { from: 'Tiempo de calentamiento (s)' }), I_('Rotación tubo (s)', { from: 'Tiempo rotación tubo (s)' }), I_('Tiempo abocardado (s)', { from: 'Tiempo de abocardadora (s)' }),
+    I_('Tampón atrás (s)', { from: 'Tiempo reentrada tampón (s)' }), I_('Partida presión exterior (s)', { from: 'Tiempo start P.E. (s)' }), I_('Parada presión exterior (s)', { from: 'Tiempo stop P.E. (s)' }), I_('Cota carro (mm)'),
+    I_('Termorregulador horno · SP (°C)', { from: 'Termoregulador horno (°C)' }), I_('Termorregulador horno · real (°C)'), I_('Resistencia horno (0-1)', { t: 'onoff' }),
+    I_('Amperaje 1 (A)'), I_('Amperaje 2 (A)'), I_('Amperaje 3 (A)'),
+    I_('Central hidráulica (start/stop)', { from: 'Central hidraulica', t: 'onoff' }), I_('Compresor (start/stop)', { t: 'onoff' }), I_('Ventilador horno (start/stop)', { from: 'Ventilador horno', t: 'onoff' }),
+    I_('Ventilador enfriamiento (Auto-0-Man)', { from: 'Ventilador enfriamiento', t: 'auto' }), I_('Presión exterior (0-1)', { from: 'Presión exterior', t: 'onoff' })] },
+  { maq: 'E80', op: 'rebuild', sec: 'Abocardadora', txt: 'Abocardadora E80: reemplazar por la pantalla de operación automática y los amperímetros (17 puntos); tiempos nuevos en segundos', items: [
+    I_('Selección insertos', { from: 'Pres.externa inserto', t: 'sel', opts: ['ADENTRO', 'AFUERA'] }), I_('Temperatura horno · SP (°C)', { from: 'Termoregulador horno (°C)' }), I_('Temperatura horno · real (°C)'),
+    I_('Retardo partida oruga (s)'), I_('Retardo detención oruga (ms)'), I_('Tiempo alternancia giro tubo (s)'), I_('Tiempo calentamiento horno (s)'), I_('Tiempo abocardado (s)'),
+    I_('Tiempo presión exterior (s)', { from: 'T.Presion Externa (PE) (seg)' }), I_('Tiempo adicional soplo (s)'), I_('Retardo salida carro (s)'),
+    I_('Central hidráulica (start/stop)', { from: 'Central Hidraul. (start/stop)' }), I_('Compresor (start/stop)'), I_('Ventilador horno (start/stop)'),
+    I_('Calefacción L1 (A)', { from: 'Resistencia 1 horno (A)' }), I_('Calefacción L2 (A)', { from: 'Resistencia 2 horno (A)' }), I_('Calefacción L3 (A)', { from: 'Resistencia 3 horno (A)' })] },
+  { maq: 'E170', op: 'rebuild', sec: 'Abocardadora', txt: 'Abocardadora E170: reemplazar por las 7 ventanas de la pantalla (36 puntos); sin amperímetros', items: [
+    I_('V1 · Programa cargado', { t: 'text' }),
+    ...[1, 2, 3, 4].map(n => I_(`V2 · Oruga ${n} (ON/OFF)`, { t: 'onoff' })), I_('V2 · Ciclo (ON = con campana · OFF = solo traslado)', { t: 'onoff' }),
+    ...[1, 2, 3, 4].map(n => I_(`V3 · Corte hebra ${n} · estado`, { t: 'onoff' })), ...[1, 2, 3, 4].map(n => I_(`V3 · Corte hebra ${n} · valor (N)`)),
+    I_('V4 · Tubos · estado', { t: 'onoff' }), I_('V4 · Tubos · cantidad (N)'),
+    ...[1, 2, 3, 4].map(n => I_(`V6 · Oruga hebra ${n} · bajada (s)`)), ...[1, 2, 3, 4].map(n => I_(`V6 · Oruga hebra ${n} · subida (s)`)),
+    I_('V7 · Ventilación (ON/OFF)', { t: 'onoff' }), I_('V7 · Horno (ON/OFF)', { t: 'onoff' }), I_('V7 · Giro tubo · tiempo 1 (s)'), I_('V7 · Giro tubo · tiempo 2 (s)'), I_('V7 · Tiempo horno (s)'),
+    I_('V8 · Función (ON/OFF)', { t: 'onoff' }), I_('V8 · Valor 1 (N)'), I_('V8 · Valor 2 (N)'), I_('V8 · Cota 1 (mm)'), I_('V8 · Cota 2 (mm)'), I_('V8 · Temperatura horno · SP (°C)'), I_('V8 · Temperatura horno · real (°C)')] },
   { maq: '*', op: 'resolver', txt: 'Marcar como resueltas las propuestas cubiertas por la 1.3.2', items: [['E100', 'Reg. Presión Mordazas Bloca Tubo'], ['E40', 'Dosificador de aditivo']] },
 ];
 const $ = (s, r) => (r || document).querySelector(s);
@@ -250,7 +279,12 @@ function constancia() {
 
 /* ----- registro ----- */
 function grupos(cat) { const v = cat.puntos.filter(p => p.estado === 'vigente'), g = []; v.forEach(p => { const l = g[g.length - 1]; if (l && l.sec === p.sec) l.items.push(p); else g.push({ sec: p.sec, items: [p] }); }); return g; }
-const depOff = (f, p) => { const a = f.cat.puntos.find(q => q.sec === p.sec && q.t === 'act' && q.dep === 'sec' && q.k !== p.k); return !!(a && f.vals[a.k] && f.vals[a.k].v === 'DESACTIVADO'); };
+const depOff = (f, p) => {
+  const a = f.cat.puntos.find(q => q.sec === p.sec && q.t === 'act' && q.dep === 'sec' && q.k !== p.k);
+  if (a && f.vals[a.k] && f.vals[a.k].v === 'DESACTIVADO') return true;
+  if (p.g) { const s = f.cat.puntos.find(q => q.sw && q.sec === p.sec && q.k !== p.k), v = s && f.vals[s.k] && f.vals[s.k].v; if (v && v !== p.g) return true; }
+  return false;
+};
 function pready(f, p) {
   const x = f.vals[p.k]; if (depOff(f, p)) return true; if (!x) return false; if (x.na) return true; const t = p.t || 'num';
   if (t === 'dos') return x.m === 'OFF' || !!(x.ad && x.un && String(x.v || '').trim());
@@ -490,9 +524,9 @@ async function aplicarAjustes() {
       else if (a.op === 'repsec') { const i = cat.puntos.findIndex(p => has(p.k)), sec = cat.puntos[i].sec; cat.puntos = cat.puntos.filter(p => !has(p.k)); cat.puntos.splice(i, 0, ...a.nuevos.map(n => ({ k: nk(), sec, label: n[0], xl: '', estado: 'vigente', ...(n[1] ? { t: n[1], opts: n[2] } : {}) }))); }
       else if (a.op === 'rebuild') {
         const i = cat.puntos.findIndex(p => has(p.k)), sec = cat.puntos[i].sec, old = cat.puntos.filter(p => has(p.k)), used = new Set();
-        const nuevos = a.items.map(it => { const o = old.find(p => !used.has(p.k) && clave(p.label) === clave(it.from || it.l)); if (o) used.add(o.k);
-          const q = o ? { ...o } : { k: nk(), sec, xl: '', estado: 'vigente' }; q.estado = 'vigente'; if (o && it.from) q.xl = ''; q.label = it.l;
-          if (it.t) { q.t = it.t; if (it.opts) q.opts = it.opts; } if (it.noanom) q.noanom = true; return q; });
+        const nuevos = a.items.map(it => { const o = [it.l, it.from, it.from2].filter(Boolean).map(l => old.find(p => !used.has(p.k) && clave(p.label) === clave(l))).find(Boolean); if (o) used.add(o.k);
+          const q = o ? { ...o } : { k: nk(), sec, xl: '', estado: 'vigente' }; q.estado = 'vigente'; if (o && clave(o.label) !== clave(it.l)) q.xl = ''; q.label = it.l;
+          if (it.t) { q.t = it.t; if (it.opts) q.opts = it.opts; } if (it.noanom) q.noanom = true; if (it.g) q.g = it.g; if (it.sw) q.sw = true; return q; });
         cat.puntos = cat.puntos.filter(p => !has(p.k)); cat.puntos.splice(i, 0, ...nuevos);
       }
       else cat.puntos = cat.puntos.filter(p => !has(p.k));
@@ -579,7 +613,7 @@ function vJefe() {
     h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + dupCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.3.2</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.3.3</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
