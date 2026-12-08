@@ -1,6 +1,6 @@
 // Reglas puras de Fichas de Parámetros (sin pantalla ni base de datos).
 export const HORARIOS = { N: 'N · 22:00–07:00', M: 'M · 07:00–15:00', T: 'T · 15:00–22:00' };
-export const MOTIVOS = ['Mantención programada', 'Sin programa', 'Pruebas producción', 'Falta de personal'];
+export const MOTIVOS = ['Mantención programada', 'Sin programa', 'Pruebas producción', 'Falta de personal', 'Falla eléctrica', 'Falla mecánica', 'Intervención de matricería'];
 export const NAVES = [
   { n: 'Nave 1', ms: ['E150', 'E90', 'E40', 'E180', 'E30', 'E160'] },
   { n: 'Nave 2', ms: ['E170', 'E110', 'E51', 'E60', 'E100'] },
@@ -59,7 +59,7 @@ export function resumenPuntos(puntos) { const n = puntos.length, l = puntos.filt
 export function completo(reg) {
   if (reg.estado === 'stop') return !!reg.motivo;
   const { n, l } = resumenPuntos(reg.puntos || []);
-  return !!reg.codigo && !!reg.mpTipo && !!(reg.mpDetalle || '').trim() && (reg.tolvas || []).every(t => t.off || (t.tipo && (t.det || '').trim())) && n > 0 && l === n;
+  return !!reg.codigo && !!reg.mpTipo && !!(reg.mpDetalle || '').trim() && (reg.tolvas || []).every(t => t.off || (t.tipo && (t.det || '').trim() && (!t.rp || String(t.pct || '').trim()))) && n > 0 && l === n;
 }
 // Estado de una máquina en un bloque (fecha+horario) a partir de sus registros y justificaciones.
 export function estadoBloque(regs, just) {

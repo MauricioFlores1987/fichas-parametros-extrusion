@@ -8,9 +8,10 @@ const RECICLADOS_DEF = ['Sanitario blanco pulverizado', 'Colector pulverizado', 
 const PTIPOS = [['nombre', 'Cambiar el nombre'], ['agregar', 'Agregar un punto nuevo'], ['quitar', 'Quitar: no existe o no funciona'], ['noaplica', 'No aplica en esta máquina'], ['otro', 'Otra observación']];
 const ADITIVOS_DEF = ['Cera', 'Estabilizante', 'CPE', 'Pigmento', 'Premix', 'Desecante'];
 const C_R = ['Compuesto', 'Reciclado'];
-const TOLVA2 = [{ n: 'Tolva primaria', m: ['Compuesto'] }, { n: 'Tolva secundaria', m: C_R, pct: 1 }];
+const C_RR = ['Compuesto', 'Reciclado', 'Rechazado'];
+const TOLVA2 = [{ n: 'Tolva primaria', m: ['Compuesto'] }, { n: 'Tolva secundaria', m: C_RR, pct: 1 }];
 const TOLVAS = { E130: TOLVA2, E170: TOLVA2, E180: TOLVA2,
-  E80: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora', m: C_R }],
+  E80: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora', m: C_RR }],
   E140: [{ n: 'Tolva extrusora', m: C_R, f: /F7/i }, { n: 'Tolva co-extrusora', m: C_R, f: /F11|caf|blanc/i }],
   E100: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora (pigmento / masterbatch)', m: ['Pigmento'] }],
   E120: [{ n: 'Tolva extrusora', m: C_R }, { n: 'Tolva co-extrusora (pigmento / masterbatch)', m: ['Pigmento'] }],
@@ -122,6 +123,15 @@ const AJUSTES = [
     I_('V7 · Ventilación (ON/OFF)', { t: 'onoff' }), I_('V7 · Horno (ON/OFF)', { t: 'onoff' }), I_('V7 · Giro tubo · tiempo 1 (s)'), I_('V7 · Giro tubo · tiempo 2 (s)'), I_('V7 · Tiempo horno (s)'),
     I_('V8 · Función (ON/OFF)', { t: 'onoff' }), I_('V8 · Valor 1 (N)'), I_('V8 · Valor 2 (N)'), I_('V8 · Cota 1 (mm)'), I_('V8 · Cota 2 (mm)'), I_('V8 · Temperatura horno · SP (°C)'), I_('V8 · Temperatura horno · real (°C)')] },
   { maq: '*', op: 'resolver', txt: 'Marcar como resueltas las propuestas cubiertas por la 1.3.2', items: [['E100', 'Reg. Presión Mordazas Bloca Tubo'], ['E40', 'Dosificador de aditivo']] },
+  // ----- 1.3.4
+  A_.add('E120', 'Extrusora', null, 'Dosificador de aditivo', { t: 'dos' }),
+  ...MAQS.map(m => ({ maq: m, op: 'first', sec: 'Extrusora', txt: `«Dosificador de aditivo» pasa a los primeros puntos de «Extrusora»` })),
+  { maq: 'E80', op: 'first', sec: 'Co-Extrusora', txt: '«Dosificador de aditivo» pasa a los primeros puntos de «Co-Extrusora»' },
+  A_.ren('E180', 'Motor load (%)', 'Amperaje extrusora'),
+  { maq: 'E90', op: 'move', label: 'PAGINA 4: Impulsos corte', to: 'Sierra', txt: '«PAGINA 4: Impulsos corte» pasa a la sección «Sierra»' },
+  A_.add('E30', 'Abocardadora', 'Recorrido macho (mm)', 'Jogger 2'),
+  A_.add('E30', 'Abocardadora', 'Recorrido macho (mm)', 'Jogger 1'),
+  A_.del('E30', 'Recorrido macho (mm)', 'Abocardadora'),
 ];
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -164,7 +174,7 @@ async function loadOps(force) {
 const opMap = () => { const m = {}; (OPS || []).forEach(o => { if (o.alias) m[o.name] = o.alias; }); return m; };
 const opName = n => opMap()[n] || n;
 const matShow = n => (CFG && CFG.matAlias && CFG.matAlias[n]) || n;
-const MAT = { Compuesto: ['compuestos', []], Reciclado: ['reciclados', RECICLADOS_DEF], Aditivo: ['aditivos', ADITIVOS_DEF], Pigmento: ['pigmentos', []] };
+const MAT = { Compuesto: ['compuestos', []], Reciclado: ['reciclados', RECICLADOS_DEF], Aditivo: ['aditivos', ADITIVOS_DEF], Pigmento: ['pigmentos', []], Rechazado: ['rechazados', []] };
 const matKey = t => MAT[t][0];
 const matList = t => (CFG && CFG[matKey(t)]) || MAT[t][1];
 async function cfgUpdate(patch) { Object.assign(CFG, patch); await store.update('config', 'main', patch); }
@@ -279,6 +289,7 @@ function constancia() {
 
 /* ----- registro ----- */
 function grupos(cat) { const v = cat.puntos.filter(p => p.estado === 'vigente'), g = []; v.forEach(p => { const l = g[g.length - 1]; if (l && l.sec === p.sec) l.items.push(p); else g.push({ sec: p.sec, items: [p] }); }); return g; }
+const hid = (f, p) => { if (!p.g) return false; const s = f.cat.puntos.find(q => q.sw && q.sec === p.sec && q.k !== p.k), v = s && f.vals[s.k] && f.vals[s.k].v; return v !== p.g; };
 const depOff = (f, p) => {
   const a = f.cat.puntos.find(q => q.sec === p.sec && q.t === 'act' && q.dep === 'sec' && q.k !== p.k);
   if (a && f.vals[a.k] && f.vals[a.k].v === 'DESACTIVADO') return true;
@@ -293,7 +304,7 @@ function pready(f, p) {
 }
 function serial(f, p) {
   const x = f.vals[p.k] || {}, t = p.t || 'num', base = { k: p.k, sec: p.sec, label: p.label, v: '', na: false };
-  if (depOff(f, p) || x.na) return { ...base, na: true };
+  if (depOff(f, p) || x.na) return { ...base, na: true, ...(p.g && hid(f, p) ? { nu: true } : {}) };
   if (t === 'dos' && x.m === 'OFF') return { ...base, v: 'APAGADO', off: true };
   if (t === 'dos') { const ok = x.ad && x.un && String(x.v || '').trim(); return { ...base, v: ok ? normNum(x.v) + ' ' + x.un : '', ad: x.ad || '', val: normNum(x.v), un: x.un || '' }; }
   if (t === 'nact') return { ...base, v: x.m === 'D' ? 'DESACTIVADO' : x.m === 'A' ? normNum(x.v) : '' };
@@ -316,7 +327,7 @@ function ctl(p, x, ro, na) {
   if (t === 'dos') { const on = x.m === 'ON' || (x.m === undefined && (x.ad || x.v || x.un)); return `<div class="stk">${btns(['ON', 'OFF'], on ? 'ON' : x.m === 'OFF' ? 'OFF' : '', 'dm')}${on ? `<input class="in" data-ad="${p.k}" ${dis} list="adl" placeholder="¿Qué aditivo?" value="${esc(x.ad ?? '')}" autocomplete="off" aria-label="Tipo de aditivo"><div class="row"><input class="in" data-dv="${p.k}" ${dis} inputmode="decimal" placeholder="Valor" value="${esc(x.v ?? '')}" aria-label="Valor del dosificador"><div class="seg opt">${['rpm', '%'].map(u => `<button ${dis} data-a="un" data-k="${p.k}" data-v="${u}" aria-pressed="${x.un === u}">${u}</button>`).join('')}</div></div>` : ''}</div>`; }
   return `<input class="in" data-k="${p.k}" ${dis} inputmode="decimal" placeholder="—" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}">`;
 }
-function formCounts(f) { let n = 0, l = 0; f.cat.puntos.filter(p => p.estado === 'vigente').forEach(p => { n++; if (pready(f, p)) l++; }); return { n, l }; }
+function formCounts(f) { let n = 0, l = 0; f.cat.puntos.filter(p => p.estado === 'vigente' && !hid(f, p)).forEach(p => { n++; if (pready(f, p)) l++; }); return { n, l }; }
 async function abrirReg(maq) {
   S.busy = true; paint();
   try {
@@ -325,6 +336,7 @@ async function abrirReg(maq) {
     const vals = restore(ex, cat), TV = tolvasDe(maq), tolvas = TV.map((tv, i) => { const e = ex && ex.tolvas && ex.tolvas[i]; return e ? { tipo: e.tipo || '', det: matShow(e.det || ''), pct: e.pct || '', off: !!e.off } : (i === 0 && ex ? { tipo: ex.mpTipo || '', det: matShow(ex.mpDetalle || ''), pct: '' } : { tipo: tv.m.length === 1 ? tv.m[0] : '', det: '', pct: '' }); });
     const ro = !!ex && opName(ex.operador) !== opName(S.ses.n) && !S.jefe;
     S.form = { maq, fecha, id, cat, ex, doc, hist, ro, estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', codigo: ex ? ex.codigo || '' : '', tolvas, obs: ex ? ex.obs || '' : '', vals, open: { 0: true }, anom: {}, prop: null, histOpen: false };
+    { const gi0 = grupos(cat).findIndex(g => g.items.some(p => !hid(S.form, p) && !pready(S.form, p))); if (gi0 > 0) S.form.open = { [gi0]: true }; }
     S.view = 'reg';
   } catch (e) { toast('No se pudo abrir: ' + e.message); }
   S.busy = false; paint();
@@ -386,26 +398,53 @@ function vReg() {
 `;
   tolvasDe(f.maq).forEach((tv, i) => { const x = f.tolvas[i] || (f.tolvas[i] = { tipo: '', det: '', pct: '' }), auto = tolvaOff(f, i) && !x.off, off = !!x.off || auto, L = matList(x.tipo || tv.m[0]).filter(n => !(tv.f && x.tipo === 'Compuesto') || tv.f.test(n));
     h += `<label class="f2">${esc(tv.n)}</label>`;
-    if (tv.m.length > 1 || i > 0) h += `<div class="seg" role="group" aria-label="Tipo de material de ${esc(tv.n)}">${tv.m.map(t => `<button data-a="mpt" data-i="${i}" data-v="${t}" ${ro} aria-pressed="${!off && x.tipo === t}">${t}</button>`).join('')}${i > 0 ? `<button data-a="tvoff" data-i="${i}" ${ro || (auto ? 'disabled' : '')} aria-pressed="${off}">No se utiliza</button>` : ''}</div>`;
+    if (tv.m.length > 1 || i > 0) h += `<div class="seg" role="group" aria-label="Tipo de material de ${esc(tv.n)}">${tv.m.map(t => `<button data-a="mpt" data-i="${i}" data-v="${t}" ${ro} aria-pressed="${!off && x.tipo === t}">${t === 'Rechazado' ? 'Compuesto rechazado' : t}</button>`).join('')}${i > 0 ? `<button data-a="tvoff" data-i="${i}" ${ro || (auto ? 'disabled' : '')} aria-pressed="${off}">No se utiliza</button>` : ''}</div>`;
     if (off) h += `<div class="muted sm" style="margin-top:6px">${auto ? 'La co-extrusora está desactivada: esta tolva queda como «No se utiliza».' : 'Esta tolva hoy no se utiliza: no necesitas indicar material.'}</div>`;
-    else if (x.tipo) h += `<label class="f2" for="tvd_${i}">${x.tipo === 'Compuesto' ? '¿Qué compuesto es?' : x.tipo === 'Reciclado' ? '¿Qué tipo de reciclado es?' : x.tipo === 'Pigmento' ? '¿Qué pigmento o masterbatch es?' : '¿Qué material es?'}</label><div class="row"><input class="in" id="tvd_${i}" data-tv="${i}" ${ro} list="tvl_${i}" placeholder="Toca para elegir de la lista o escribe uno" value="${esc(x.det)}" autocomplete="off">${tv.pct ? `<input class="in" id="tvp_${i}" data-tp="${i}" ${ro} inputmode="decimal" placeholder="%" style="max-width:90px" value="${esc(x.pct)}" aria-label="Porcentaje">` : ''}</div><datalist id="tvl_${i}">${L.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+    else if (x.tipo) h += `<label class="f2" for="tvd_${i}">${x.tipo === 'Compuesto' ? '¿Qué compuesto es?' : x.tipo === 'Reciclado' ? '¿Qué tipo de reciclado es?' : x.tipo === 'Rechazado' ? '¿Qué compuesto rechazado es?' : x.tipo === 'Pigmento' ? '¿Qué pigmento o masterbatch es?' : '¿Qué material es?'}</label><div class="row"><input class="in" id="tvd_${i}" data-tv="${i}" ${ro} list="tvl_${i}" placeholder="Toca para elegir de la lista o escribe uno" value="${esc(x.det)}" autocomplete="off">${tv.pct ? `<input class="in" id="tvp_${i}" data-tp="${i}" ${ro} inputmode="decimal" placeholder="%" style="max-width:90px" value="${esc(x.pct)}" aria-label="Porcentaje">` : ''}</div><datalist id="tvl_${i}">${L.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
   });
   h += `<datalist id="adl">${matList('Aditivo').map(n => `<option value="${esc(n)}">`).join('')}</datalist><div class="muted sm" style="margin-top:4px">Si no está en la lista, escríbelo: queda agregado para todos.</div>`;
   h += `<button class="btn ghost full sm" style="margin-top:12px" data-a="hist" ${PROD[f.codigo] ? '' : 'disabled style="opacity:.5;margin-top:12px"'}>${ic('search')} Última vez que corrió este producto</button><div id="histp">${f.histOpen && PROD[f.codigo] ? '<div class="note" style="margin-top:8px">Buscando…</div>' : ''}</div></div>`;
-  grupos(f.cat).forEach((g, gi) => {
-    const k0 = g.items, ready = k0.filter(p => pready(f, p)).length, o = f.open[gi];
-    h += `<div class="acc"><button data-a="sec" data-v="${gi}" aria-expanded="${!!o}"><span>${esc(g.sec)}</span><span class="pill ${ready === k0.length ? 'ok' : 'mut'}" id="cnt_${gi}">${ready} de ${k0.length}</span></button>`;
-    if (o) { h += '<div class="body">'; g.items.forEach(p => { const x = f.vals[p.k] || {}, off = depOff(f, p), na = !!x.na || off;
-      h += `<div class="fld${na ? ' isna' : ''}${(p.t || 'num') !== 'num' ? ' wide' : ''}"><span class="lb">${esc(p.label)}</span>${ctl(p, x, ro, na)}<button class="na" ${ro || (off ? 'disabled' : '')} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>
-      ${f.prop === p.k ? propBox(p, f) : ''}</div>`; }); h += '</div>'; }
+  const GR = grupos(f.cat);
+  h += stepsHtml(f, GR);
+  GR.forEach((g, gi) => {
+    const k0 = g.items.filter(p => !hid(f, p)), ready = k0.filter(p => pready(f, p)).length, o = f.open[gi], done = ready === k0.length;
+    h += `<div class="acc${o ? ' open' : ''}${done ? ' done' : ''}" id="acc_${gi}"><button data-a="sec" data-v="${gi}" aria-expanded="${!!o}"><span class="an"><span class="adot">${done ? ic('check') : gi + 1}</span>${esc(g.sec)}</span><span class="pill ${done ? 'ok' : 'mut'}" id="cnt_${gi}">${ready} de ${k0.length}</span></button>`;
+    if (o) { h += '<div class="body">'; k0.forEach(p => { const x = f.vals[p.k] || {}, off = depOff(f, p), na = !!x.na || off;
+      h += `<div id="fld_${p.k}" class="fld${na ? ' isna' : ''}${!na && pready(f, p) ? ' rdy' : ''}${(p.t || 'num') !== 'num' ? ' wide' : ''}"><span class="lb">${esc(p.label)}</span>${ctl(p, x, ro, na)}<button class="na" ${ro || (off ? 'disabled' : '')} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>
+      ${f.prop === p.k ? propBox(p, f) : ''}</div>`;
+      if (p.sw) { const sv = x.v, ot = (p.opts || []).filter(q => q !== sv); h += sv ? `<div class="nu-note">${ot.map(q => esc(q)).join(' · ')}: no utilizada</div>` : `<div class="nu-note">Elige qué opción se está utilizando para ver sus parámetros</div>`; } });
+      const nx = GR[gi + 1]; h += `<button class="btn full next ${done ? 'go' : 'sec'}" data-a="next" data-v="${gi}">${done ? 'Sección lista · ' : ''}${nx ? 'Continuar: ' + esc(nx.sec) : 'Ir al resumen'}</button></div>`; }
     h += '</div>'; });
+  h += `<div id="resumen">${resumenHtml(f)}</div>`;
   h += `<div class="card"><label class="f2" style="margin-top:0" for="obs">Observaciones</label><textarea class="in" id="obs" ${ro} placeholder="Opcional">${esc(f.obs)}</textarea></div>`;
   const c = formCounts(f);
-  return h + `<div class="sticky"><div class="card row sp"><span id="tot" class="sm"><b>${c.l} de ${c.n}</b> puntos listos</span><button class="btn" data-a="save" ${ro}>Guardar registro</button></div></div></main>`;
+  return h + `<div class="sticky"><div class="card row sp savebar"><div class="pbar-t"><i id="pbar" style="width:${c.n ? Math.round(100 * c.l / c.n) : 0}%"></i></div><span id="tot" class="sm"><b>${c.l} de ${c.n}</b> puntos listos</span><button class="btn" data-a="save" ${ro}>Guardar registro</button></div></div></main>`;
 }
+function stepsHtml(f, GR) {
+  return `<nav class="steps" id="steps" aria-label="Secciones del registro">${GR.map((g, gi) => { const k0 = g.items.filter(p => !hid(f, p)), r = k0.filter(p => pready(f, p)).length, st = r === k0.length ? 'done' : r ? 'part' : '';
+    return `<button id="st_${gi}" class="st ${st}${f.open[gi] ? ' cur' : ''}" data-a="sec" data-v="${gi}" aria-label="${esc(g.sec)}: ${r} de ${k0.length}"><span class="dot">${st === 'done' ? ic('check') : gi + 1}</span><span class="nm">${esc(g.sec)}</span></button>`; }).join('<i class="ln"></i>')}</nav>`;
+}
+function faltan(f) {
+  const out = [], GR = grupos(f.cat);
+  if (!f.codigo.trim()) out.push({ t: 'Código de producto', go: 'cod' });
+  f.tolvas.forEach((x, i) => { if (tolvaOff(f, i) || x.off) return; const tv = tolvasDe(f.maq)[i]; if (!x.tipo || !String(x.det || '').trim()) out.push({ t: tv.n + ': falta el material', go: 'tvd_' + i }); else if (tv.pct && !String(x.pct || '').trim()) out.push({ t: tv.n + ': falta el %', go: 'tvp_' + i }); });
+  GR.forEach((g, gi) => { const n = g.items.filter(p => !hid(f, p) && !pready(f, p)).length; if (n) out.push({ t: `${g.sec}: faltan ${n}`, gi }); });
+  return out;
+}
+function resumenHtml(f) {
+  const m = faltan(f);
+  if (!m.length) { const nuevo = !f._done; f._done = true; return `<div class="ok-card${nuevo ? ' pop' : ''}"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l8 8 15-17"/></svg><div><b>Todo listo</b><div class="sm">Puedes guardar el registro.</div></div>${nuevo ? '<span class="cf c1"></span><span class="cf c2"></span><span class="cf c3"></span><span class="cf c4"></span><span class="cf c5"></span><span class="cf c6"></span>' : ''}</div>`; }
+  f._done = false;
+  return `<div class="card falta"><h3>Para completar el registro</h3>${m.map(x => `<button class="fl" data-a="${x.go ? 'goto' : 'sec'}" data-v="${x.go || x.gi}">${esc(x.t)}<span aria-hidden="true">›</span></button>`).join('')}</div>`;
+}
+function scrollAcc(v) { const e = $('#acc_' + v); if (e) scrollTo({ top: e.getBoundingClientRect().top + scrollY - 76, behavior: 'smooth' }); const n = $('#steps'), t = $('#st_' + v); if (n && t) n.scrollTo({ left: t.offsetLeft - n.clientWidth / 2 + t.clientWidth / 2 }); }
 function updCounts() {
   const f = S.form; if (!f) return; const c = formCounts(f), t = $('#tot'); if (t) t.innerHTML = `<b>${c.l} de ${c.n}</b> puntos listos`;
-  grupos(f.cat).forEach((g, gi) => { const el = $('#cnt_' + gi); if (!el) return; const r = g.items.filter(p => pready(f, p)).length; el.textContent = `${r} de ${g.items.length}`; el.className = 'pill ' + (r === g.items.length ? 'ok' : 'mut'); });
+  grupos(f.cat).forEach((g, gi) => { const k0 = g.items.filter(p => !hid(f, p)), r = k0.filter(p => pready(f, p)).length, ok = r === k0.length, el = $('#cnt_' + gi); if (el) { el.textContent = `${r} de ${k0.length}`; el.className = 'pill ' + (ok ? 'ok' : 'mut'); }
+    const st = $('#st_' + gi); if (st) { st.classList.toggle('done', ok); st.classList.toggle('part', !ok && r > 0); const d = st.querySelector('.dot'); if (d) d.innerHTML = ok ? ic('check') : gi + 1; }
+    const ac = $('#acc_' + gi); if (ac) { ac.classList.toggle('done', ok); const ad = ac.querySelector('.adot'); if (ad) ad.innerHTML = ok ? ic('check') : gi + 1; }
+    k0.forEach(p => { const e = $('#fld_' + p.k); if (e) { const x = f.vals[p.k] || {}; e.classList.toggle('rdy', !(x.na || depOff(f, p)) && pready(f, p)); } }); });
+  const rs = $('#resumen'); if (rs) rs.innerHTML = resumenHtml(f); const pb = $('#pbar'); if (pb) pb.style.width = (c.n ? Math.round(100 * c.l / c.n) : 0) + '%';
 }
 async function guardarReg() {
   const f = S.form; if (!f || f.ro) return;
@@ -416,7 +455,7 @@ async function guardarReg() {
   const tv0 = f.tolvas[0] || { tipo: '', det: '' }, TV = tolvasDe(f.maq);
   const t = iso(), vig = f.cat.puntos.filter(p => p.estado === 'vigente');
   const reg = { id: f.id, maq: f.maq, fecha: f.fecha, turno: S.ses.t, horario: S.ses.h, operador: f.ex ? f.ex.operador : S.ses.n, estado: f.estado, motivo: f.estado === 'stop' ? f.motivo : '', codigo: f.estado === 'prod' ? f.codigo : '', producto: f.estado === 'prod' ? (PROD[f.codigo] || '') : '',
-    mpTipo: f.estado === 'prod' ? tv0.tipo : '', mpDetalle: f.estado === 'prod' ? tv0.det : '', tolvas: f.estado === 'prod' ? f.tolvas.map((x, i) => ({ n: TV[i] ? TV[i].n : 'Tolva', tipo: x.tipo, det: x.det, pct: normNum(x.pct), ...(x.off ? { off: true } : {}) })) : [], obs: f.obs, puntos: f.estado === 'prod' ? vig.map(p => serial(f, p)) : [],
+    mpTipo: f.estado === 'prod' ? tv0.tipo : '', mpDetalle: f.estado === 'prod' ? tv0.det : '', tolvas: f.estado === 'prod' ? f.tolvas.map((x, i) => ({ n: TV[i] ? TV[i].n : 'Tolva', tipo: x.tipo, det: x.det, pct: normNum(x.pct), ...(TV[i] && TV[i].pct ? { rp: 1 } : {}), ...(x.off ? { off: true } : {}) })) : [], obs: f.obs, puntos: f.estado === 'prod' ? vig.map(p => serial(f, p)) : [],
     creado: f.ex ? f.ex.creado : t, actualizado: t, hist: (f.ex ? (f.ex.hist || []).concat([{ at: t, by: S.ses.n }]) : []).slice(-10) };
   reg.completo = completo(reg); reg.nPuntos = reg.puntos.length; reg.nListos = reg.puntos.filter(listo).length;
   S.busy = true; paint();
@@ -458,12 +497,12 @@ async function consultar(cod) {
 
 /* ----- jefe ----- */
 function matCard(t) {
-  const L = matList(t), tt = t + 's';
+  const L = matList(t), tt = t === 'Rechazado' ? 'Compuestos rechazados' : t + 's';
   return `<div class="card"><h3>${tt} disponibles</h3><div class="muted sm" style="margin:2px 0 8px">Es la lista que ve el operador. Los operadores pueden agregar nuevos al registrar; aquí los ordenas.</div>${L.map((c, i) => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(c)}</span><span class="row"><button class="btn ghost sm" data-a="mren" data-t="${t}" data-i="${i}">Renombrar</button><button class="btn ghost sm" style="color:var(--bad)" data-a="mdel" data-t="${t}" data-i="${i}">Eliminar</button></span></div>`).join('')}<div class="row" style="margin-top:8px"><input class="in" id="nm_${t}" placeholder="Nuevo ${t.toLowerCase()}"><button class="btn sm" data-a="madd" data-t="${t}">Agregar</button></div></div>`;
 }
 function dupPairs() {
   const out = [];
-  ['Compuesto', 'Reciclado', 'Aditivo', 'Pigmento'].forEach(t => { const L = matList(t); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (parecidos(L[i], L[j])) out.push({ t, a: L[i], b: L[j] }); });
+  ['Compuesto', 'Reciclado', 'Aditivo', 'Pigmento', 'Rechazado'].forEach(t => { const L = matList(t); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (parecidos(L[i], L[j])) out.push({ t, a: L[i], b: L[j] }); });
   return out;
 }
 function dupCard() {
@@ -501,6 +540,8 @@ async function planAjustes() {
       else { const ref = a.after ? P.find(p => clave(p.label) === clave(a.after) && clave(p.sec) === clave(a.sec)) : P.find(p => clave(p.sec) === clave(a.sec)); if (ref) pts = [ref]; else st = 'nf'; }
     } else if (a.op === 'repsec') { const sec = P.filter(p => clave(p.sec) === clave(a.sec)); if (sec.some(p => clave(p.label) === clave(a.primero))) st = 'ya'; else pts = sec; if (!sec.length && st === 'ya') st = 'nf'; }
     else if (a.op === 'rebuild') { const sec = P.filter(p => clave(p.sec) === clave(a.sec)); if (!sec.length) st = 'nf'; else if (a.items.every(it => sec.some(p => clave(p.label) === clave(it.l)))) st = 'ya'; else pts = sec; }
+    else if (a.op === 'first') { const sec = P.filter(p => clave(p.sec) === clave(a.sec)), d = sec.filter(p => p.t === 'dos'); if (!d.length) continue; const l0 = Math.max(0, sec.findIndex(p => !(p.t === 'act' && p.dep === 'sec'))); if (!sec.slice(l0, l0 + d.length).every(p => p.t === 'dos')) pts = d; }
+    else if (a.op === 'move') { const pt = P.find(p => clave(p.label) === clave(a.label)); if (!pt) st = 'nf'; else if (clave(pt.sec) !== clave(a.to)) pts = [pt]; }
     if (pts.length) st = 'pend';
     plan.push({ a, st, n: pts.length, ks: pts.map(p => p.k) });
   }
@@ -529,8 +570,10 @@ async function aplicarAjustes() {
           if (it.t) { q.t = it.t; if (it.opts) q.opts = it.opts; } if (it.noanom) q.noanom = true; if (it.g) q.g = it.g; if (it.sw) q.sw = true; return q; });
         cat.puntos = cat.puntos.filter(p => !has(p.k)); cat.puntos.splice(i, 0, ...nuevos);
       }
+      else if (a.op === 'first') { const rest = cat.puntos.filter(p => clave(p.sec) === clave(a.sec) && !has(p.k)), d = cat.puntos.filter(p => has(p.k)), l0 = Math.max(0, rest.findIndex(p => !(p.t === 'act' && p.dep === 'sec'))), ref = rest[l0]; cat.puntos = cat.puntos.filter(p => !has(p.k)); const j = ref ? cat.puntos.findIndex(p => p.k === ref.k) : cat.puntos.length; cat.puntos.splice(j, 0, ...d); }
+      else if (a.op === 'move') { const i = cat.puntos.findIndex(p => has(p.k)), pt = cat.puntos.splice(i, 1)[0]; pt.sec = a.to; let j = -1; cat.puntos.forEach((p, n) => { if (clave(p.sec) === clave(a.to)) j = n; }); cat.puntos.splice(j < 0 ? cat.puntos.length : j + 1, 0, pt); }
       else cat.puntos = cat.puntos.filter(p => !has(p.k));
-      (kRes[maq] = kRes[maq] || []).push(...(['add', 'tipo', 'dos', 'heb'].includes(a.op) ? [] : x.ks)); hechos++;
+      (kRes[maq] = kRes[maq] || []).push(...(['add', 'tipo', 'dos', 'heb', 'first'].includes(a.op) ? [] : x.ks)); hechos++;
     }
     await saveCat(cat, maq);
   }
@@ -610,10 +653,10 @@ function vJefe() {
     <div class="card"><h3>Fusionar duplicado</h3><label class="f2" for="fa">Nombre duplicado (se reemplaza)</label><select class="in" id="fa"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><label class="f2" for="fb">Nombre correcto (se conserva)</label><select class="in" id="fb"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><button class="btn full" style="margin-top:8px" data-a="fusion">Fusionar</button></div>`;
   }
   if (S.jtab === 'cfg') {
-    h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + dupCard() + ajustesCard() + repCard();
+    h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.3.3</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.3.4</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -755,7 +798,9 @@ document.addEventListener('click', async e => {
     if (a === 'nm') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}), m = v === 'ACTIVADO' ? 'A' : 'D'; x.m = x.m === m ? '' : m; if (x.m === 'D') x.v = ''; return paint(); }
     if (a === 'dm') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}); const cur = x.m === 'ON' || (x.m === undefined && (x.ad || x.v || x.un)) ? 'ON' : x.m === 'OFF' ? 'OFF' : ''; if (cur === v) { x.m = ''; } else { x.m = v; if (v === 'OFF') { x.ad = ''; x.v = ''; x.un = ''; } } return paint(); }
     if (a === 'un') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}); x.un = x.un === v ? '' : v; return paint(); }
-    if (a === 'sec') { f.open[v] = !f.open[v]; return paint(); }
+    if (a === 'sec') { const was = f.open[v]; f.open = {}; if (!was) f.open[v] = true; paint(); if (!was) scrollAcc(v); return; }
+    if (a === 'next') { const n = +v + 1, tot = grupos(f.cat).length; f.open = {}; if (n < tot) f.open[n] = true; paint(); if (n < tot) scrollAcc(n); else { const r = $('#resumen'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'center' }); } return; }
+    if (a === 'goto') { const e = $('#' + v); if (e) { e.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (e.focus) setTimeout(() => e.focus(), 350); } return; }
     if (a === 'na') { const k = b.dataset.k; const x = f.vals[k] || (f.vals[k] = {}); x.na = !x.na; return paint(); }
     if (a === 'prop') { f.prop = f.prop === b.dataset.k ? null : b.dataset.k; f.propT = ''; f.pnom = ''; f.ptxt = ''; return paint(); }
     if (a === 'propT') { f.propT = v; return paint(); }
@@ -894,8 +939,8 @@ document.addEventListener('input', e => {
   if (t.id === 'idn') { S.ident.name = t.value; const g = $('#idgo'); if (g) { g.disabled = !identOk(); g.style.opacity = identOk() ? 1 : .5; } }
   else if (t.id === 'idc') S.ident.code = t.value;
   else if (f && t.id === 'cod') { f.codigo = t.value.trim(); $('#codmsg').innerHTML = codMsg(f.codigo); $('#cambio').innerHTML = cambioMsg(f); const hb = $('[data-a="hist"]'); if (hb) { hb.disabled = !PROD[f.codigo]; hb.style.opacity = PROD[f.codigo] ? 1 : .5; } }
-  else if (f && t.dataset && t.dataset.tv !== undefined) f.tolvas[+t.dataset.tv].det = t.value;
-  else if (f && t.dataset && t.dataset.tp !== undefined) f.tolvas[+t.dataset.tp].pct = t.value;
+  else if (f && t.dataset && t.dataset.tv !== undefined) { f.tolvas[+t.dataset.tv].det = t.value; updCounts(); }
+  else if (f && t.dataset && t.dataset.tp !== undefined) { f.tolvas[+t.dataset.tp].pct = t.value; updCounts(); }
   else if (f && t.dataset && t.dataset.ad) { (f.vals[t.dataset.ad] || (f.vals[t.dataset.ad] = {})).ad = t.value; updCounts(); }
   else if (f && t.dataset && t.dataset.dv) { (f.vals[t.dataset.dv] || (f.vals[t.dataset.dv] = {})).v = t.value; updCounts(); }
   else if (f && t.id === 'obs') f.obs = t.value;

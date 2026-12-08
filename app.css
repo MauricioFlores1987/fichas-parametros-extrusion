@@ -173,3 +173,65 @@ select.in{appearance:auto;padding:0 8px}
 .seg.opt button[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
 .fld .row{display:flex;gap:6px;align-items:center}
 .fld .stk input[data-ad]{text-align:left}.fld .stk .row .seg.opt{flex:0 0 auto;flex-wrap:nowrap;width:auto}.fld .stk .row .seg.opt button{min-width:52px}.fld .stk .row>input{flex:1;min-width:0}
+
+/* ===== 1.3.4 · navegación del registro: pasos, enfoque, estados, resumen ===== */
+:root{--rdy:#18a35a;--act:#3b6fe0;--na:#d9a400}
+.steps{position:sticky;top:0;z-index:7;display:flex;align-items:center;gap:0;overflow-x:auto;scrollbar-width:none;padding:10px 12px;margin:0 -2px 10px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line);border-radius:0 0 14px 14px}
+.steps::-webkit-scrollbar{display:none}
+.steps .ln{flex:0 0 16px;height:2px;background:var(--line);border-radius:2px}
+.st{flex:0 0 auto;display:flex;align-items:center;gap:7px;border:0;background:transparent;color:var(--muted);font-weight:700;font-size:12.5px;padding:4px 6px;border-radius:999px;min-height:36px;transition:background .2s,color .2s}
+.st .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--navy-tint);color:var(--ink);border:2px solid var(--line);transition:all .25s}
+.st .dot svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.st.part .dot{border-color:var(--act)}
+.st.done .dot{background:var(--rdy);border-color:var(--rdy);color:#fff;animation:popd .35s ease}
+.st.cur{background:var(--navy-tint);color:var(--ink)}
+.st.cur .dot{border-color:var(--act);box-shadow:0 0 0 3px color-mix(in srgb,var(--act) 25%,transparent)}
+.st.cur.done .dot{border-color:var(--rdy);box-shadow:0 0 0 3px color-mix(in srgb,var(--rdy) 25%,transparent)}
+.st:not(.cur) .nm{display:none}
+@keyframes popd{0%{transform:scale(.6)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+/* modo enfoque: la sección abierta destaca, las demás quedan compactas */
+.acc{border-radius:16px;margin-top:10px;box-shadow:var(--shadow);scroll-margin-top:76px;transition:border-color .2s,box-shadow .2s,opacity .2s}
+.acc>button{min-height:52px;background:var(--card);transition:background .2s}
+.acc:not(.open){opacity:.86}
+.acc.open{border-color:var(--act);box-shadow:0 0 0 3px color-mix(in srgb,var(--act) 18%,transparent),0 10px 28px rgba(26,23,69,.12)}
+.acc.open>button{background:var(--navy-tint)}
+.acc.done:not(.open){border-color:color-mix(in srgb,var(--rdy) 45%,var(--line))}
+.acc .an{display:flex;align-items:center;gap:10px;min-width:0}
+.acc .adot{width:26px;height:26px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--navy-tint);color:var(--ink)}
+.acc.open .adot{background:var(--act);color:#fff}
+.acc.done .adot{background:var(--rdy);color:#fff}
+.acc .adot svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.acc .body{animation:accIn .24s ease both}
+@keyframes accIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.acc .next{margin-top:12px}
+.acc .next.go{background:var(--rdy);color:#fff;border-color:var(--rdy)}
+/* colores por estado del punto */
+.fld{border-left:4px solid var(--line);padding-left:10px;margin-left:-4px;border-radius:6px;transition:background .2s,border-color .2s}
+.fld.rdy{border-left-color:var(--rdy)}
+.fld.isna{border-left-color:var(--na)}
+.fld:focus-within{background:color-mix(in srgb,var(--act) 9%,transparent);border-left-color:var(--act)}
+.fld .in{font-size:16px;font-weight:700;border-radius:12px}
+.fld .in:focus{border-color:var(--act);box-shadow:0 0 0 3px color-mix(in srgb,var(--act) 22%,transparent)}
+.fld .lb{font-size:13px}
+.nu-note{font-size:12px;font-weight:700;color:var(--warn);background:var(--warn-bg);border-radius:10px;padding:7px 10px;margin:4px 0 6px}
+/* tarjetas */
+.card{border-radius:18px}
+.seg.opt button[aria-pressed="true"]{box-shadow:0 2px 8px rgba(42,38,112,.28)}
+.btn{transition:transform .12s,box-shadow .2s}.btn:active{transform:scale(.98)}
+/* barra de guardado con progreso */
+.savebar{position:relative;overflow:hidden}
+.pbar-t{position:absolute;left:0;right:0;top:0;height:4px;background:var(--navy-tint)}
+.pbar-t i{display:block;height:100%;background:linear-gradient(90deg,var(--act),var(--rdy));border-radius:0 4px 4px 0;transition:width .35s ease}
+/* resumen final */
+.ok-card{position:relative;display:flex;align-items:center;gap:14px;margin-top:12px;padding:16px;border-radius:18px;background:var(--ok-bg);color:var(--ok);border:1px solid color-mix(in srgb,var(--rdy) 40%,transparent);overflow:hidden}
+.ok-card svg{width:46px;height:46px;flex:0 0 auto;fill:none;stroke:var(--rdy);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.ok-card.pop svg circle{stroke-dasharray:145;stroke-dashoffset:145;animation:draw .6s ease forwards}
+.ok-card.pop svg path{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .4s .45s ease forwards}
+.ok-card b{font-size:17px}
+@keyframes draw{to{stroke-dashoffset:0}}
+.cf{position:absolute;top:50%;left:30px;width:7px;height:7px;border-radius:2px;opacity:0;animation:cf 1s .5s ease-out forwards}
+.cf.c1{background:#f5c400;--x:-10px;--y:-34px}.cf.c2{background:#3b6fe0;--x:26px;--y:-40px}.cf.c3{background:#18a35a;--x:58px;--y:-30px}.cf.c4{background:#eb6834;--x:-24px;--y:-14px}.cf.c5{background:#a259e6;--x:80px;--y:-16px}.cf.c6{background:#f5c400;--x:44px;--y:-46px}
+@keyframes cf{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(200deg)}}
+.falta .fl{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;padding:12px 2px;font-weight:700;color:var(--ink);min-height:46px}
+.falta .fl:first-of-type{border-top:0}.falta .fl span{color:var(--muted);font-size:20px}
+@media (prefers-reduced-motion:reduce){.acc .body,.st.done .dot,.ok-card.pop svg circle,.ok-card.pop svg path,.cf{animation:none!important}.ok-card.pop svg circle,.ok-card.pop svg path{stroke-dashoffset:0}.pbar-t i,.acc,.st .dot{transition:none}}
