@@ -245,7 +245,7 @@ function vIdent() {
   ${S.setupErr ? `<div class="err">${esc(S.setupErr)}</div>` : ''}<button class="btn full" id="idgo" data-a="idgo" ${identOk() ? '' : 'disabled style="opacity:.5"'}>Continuar</button></main>`;
 }
 
-function bloque() { return { cur: slotAt(now()), prev: prevSlot(now()) }; }
+function bloque() { return S.ses && S.ses.h ? rBloque() : { cur: slotAt(now()), prev: prevSlot(now()) }; }
 function estM(m, slot) {
   const rs = S.regs.filter(r => r.maq === m && r.fecha === slot.fecha && r.horario === slot.h);
   const j = S.just.find(x => x.id === `${slot.fecha}_${m}_${slot.h}`);
@@ -335,8 +335,9 @@ function formCounts(f) { let n = 0, l = 0; f.cat.puntos.filter(p => p.estado ===
 async function abrirReg(maq) {
   S.busy = true; paint();
   try {
-    const cat = await getCatalogo(maq), fecha = docFecha(now(), S.ses.h), id = `${maq}_${fecha}_${S.ses.t}`;
-    const [ex, doc, hist] = await Promise.all([store.get('registros', id), store.query('registros', [['maq', '==', maq], ['fecha', '==', fecha]]), histFor(maq)]);
+    const cat = await getCatalogo(maq), fecha = docFecha(now(), S.ses.h); let id = `${maq}_${fecha}_${S.ses.t}`;
+    let [ex, doc, hist] = await Promise.all([store.get('registros', id), store.query('registros', [['maq', '==', maq], ['fecha', '==', fecha]]), histFor(maq)]);
+    if (ex && ex.horario && ex.horario !== S.ses.h) { id = `${id}_${S.ses.h}`; ex = doc.find(r => r.id === id) || null; }
     const vals = restore(ex, cat), TV = tolvasDe(maq), tolvas = TV.map((tv, i) => { const e = ex && ex.tolvas && ex.tolvas[i]; return e ? { tipo: e.tipo || '', det: matShow(e.det || ''), pct: e.pct || '', off: !!e.off } : (i === 0 && ex ? { tipo: ex.mpTipo || '', det: matShow(ex.mpDetalle || ''), pct: '' } : { tipo: tv.m.length === 1 ? tv.m[0] : '', det: '', pct: '' }); });
     const ro = !!ex && opName(ex.operador) !== opName(S.ses.n) && !S.jefe;
     const rd = await store.get('rendimiento', `${maq}_${fecha}_${S.ses.h}`).catch(() => null);
@@ -663,7 +664,7 @@ function vJefe() {
     h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + rCfgCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.4.1</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.4.2</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -760,13 +761,16 @@ const semCls = x => x === 'v' ? 'ok' : x === 'a' ? 'warn' : x === 'r' ? 'bad' : 
 const semTxt = x => x === 'v' ? 'En rango' : x === 'a' ? 'Atención' : x === 'r' ? 'Crítico' : '—';
 const jorDe = f => f.esp ? 'E' : jornadaDe(f.h, f.fecha);
 const rSlot = () => ({ fecha: docFecha(now(), S.ses.h), h: S.ses.h });
+const PREVH = { M: 'N', T: 'M', N: 'T' };
+function rBloque() { const cur = rSlot(), ph = PREVH[cur.h]; let pf = cur.fecha; if (cur.h === 'N') { const d = new Date(cur.fecha + 'T12:00:00'); d.setDate(d.getDate() - 1); pf = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); } return { cur, prev: { fecha: pf, h: ph } }; }
+const rAjeno = () => slotAt(now()).h !== S.ses.h;
 const minsTurno = () => Math.max(0, Math.floor((now() - slotStart(now())) / 60000));
 function rFix(f) { if (f.tipoMan) return; const tp = tipoProd(f.maq, nomDe(f.codigo)); f.tipo = tp.tipo; f.largo = tp.largo; }
 function rCalc(f) { return calcMaq({ maq: f.maq, tipo: f.tipo, largo: Number(f.largo) || 0, base: f.base, hebras: f.hebras, std: stdOf(f.maq, f.codigo) }); }
 function rOk(f) { const c = rCalc(f); return !!nomDe(f.codigo) && c.ok && (f.tipo !== 'rollo' || Number(f.largo) > 0); }
 async function ensureRend() {
   S.unsub.forEach(u => u()); S.unsub = []; if (!S.ses) return; await Promise.all([loadStd(), loadOps()]);
-  const { cur, prev } = bloque(), fechas = [...new Set([cur.fecha, prev.fecha])], bk = {}; S.rdocs = [];
+  const { cur, prev } = rBloque(), fechas = [...new Set([cur.fecha, prev.fecha])], bk = {}; S.rdocs = [];
   fechas.forEach(fe => S.unsub.push(store.watch('rendimiento', [['fecha', '==', fe]], rows => { bk[fe] = rows; S.rdocs = Object.values(bk).flat(); if (S.view === 'rhoy') { S._keep = true; paint(); } })));
 }
 function rPill(d) {
@@ -779,11 +783,11 @@ function rLine(d) {
   const c = d.calc || {}; return `${esc(d.codigo)} · ${fmt(c.kh)} kg/h${c.sobre !== null && c.sobre !== undefined ? ` · sobrepeso ${fsgn(c.sobre)} %` : ''}${d.tarde ? ' · fuera de ventana' : ''}`;
 }
 function vRhoy() {
-  const { cur, prev } = bloque(), maqs = MAQS.filter(m => !enInst(m)), mins = minsTurno();
+  const { cur, prev } = rBloque(), maqs = MAQS.filter(m => !enInst(m)), mins = minsTurno(), ajeno = rAjeno();
   const dd = (m, sl) => (S.rdocs || []).find(d => d.maq === m && d.fecha === sl.fecha && d.h === sl.h);
   const pc = maqs.filter(m => !dd(m, cur)).length, pp = maqs.filter(m => !dd(m, prev)).length, hechos = maqs.length - pc, pct = Math.round(hechos / maqs.length * 100);
   const okc = S.rok ? `<div class="ok-card pop"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l8 8 15-17"/></svg><div><b>${esc(S.rok)} reportada</b><div class="sm">Quedó guardada y el jefe ya la ve.</div></div><i class="cf c1"></i><i class="cf c2"></i><i class="cf c3"></i><i class="cf c4"></i><i class="cf c5"></i></div>` : '';
-  const ban0 = pc === 0 ? `<div class="banner ok">${ic('check')}<div><b>Reporte del horario ${cur.h} completo</b>Todas las líneas tienen su estado de inicio de turno.</div></div>`
+  const ban0 = ajeno ? (pc === 0 ? `<div class="banner ok">${ic('check')}<div><b>Horario ${cur.h} completo</b>Todas las líneas tienen su reporte.</div></div>` : `<div class="banner warn">${ic('clock')}<div><b>Estás en el horario ${cur.h}, distinto al actual</b>Faltan ${pc} línea${pc > 1 ? 's' : ''} por reportar en este horario.</div></div>`) : pc === 0 ? `<div class="banner ok">${ic('check')}<div><b>Reporte del horario ${cur.h} completo</b>Todas las líneas tienen su estado de inicio de turno.</div></div>`
     : mins > 60 ? `<div class="banner bad" role="alert">${ic('alert')}<div><b>No registrado: ${pc} línea${pc > 1 ? 's' : ''}</b>Pasaron ${mins} min desde el inicio del turno (la ventana es de 60 min). Regístralas ahora.</div></div>`
       : `<div class="banner warn" role="alert">${ic('clock')}<div><b>Faltan ${pc} líneas por reportar</b>Quedan ${60 - mins} min de la ventana de inicio de turno (horario ${cur.h}).</div></div>`;
   let h = bar('Reporte de rendimiento', `Documento ${dmy(rSlot().fecha)} · Turno ${S.ses.t} · ${S.ses.h}`, { back: 'panel', backIcon: 'grid', backLabel: 'Ir al Panel de Planta' }) + '<main>' + okc + ban0 +
@@ -794,8 +798,8 @@ function vRhoy() {
     h += `<section class="nave"><h3><span>${n.n}</span><span class="muted sm">${d} de ${ms.length}</span></h3>`;
     ms.forEach(m => {
       const e = dd(m, cur);
-      const p = e ? rPill(e) : pill('warn', 'Pendiente', 'clock'), line = e ? rLine(e) : (mins > 60 ? `<b style="color:var(--bad)">Pasaron ${mins} min · sin reporte</b>` : `Quedan ${60 - mins} min para reportar`);
-      h += `<button class="mrow" data-r="open" data-m="${m}"><span class="mname">${m}</span><span class="mmid"><span class="sm" style="display:block">${line}</span></span>${p}</button>`;
+      const p = e ? rPill(e) : pill('warn', 'Pendiente', 'clock'), line = e ? rLine(e) : (ajeno ? 'Sin reporte en este horario' : mins > 60 ? `<b style="color:var(--bad)">Pasaron ${mins} min · sin reporte</b>` : `Quedan ${60 - mins} min para reportar`);
+      h += `<button class="mrow${e ? ' rdone' : ''}" data-r="open" data-m="${m}"><span class="mname">${m}</span><span class="mmid"><span class="sm" style="display:block">${line}</span></span>${p}</button>`;
     });
     h += '</section>';
   });

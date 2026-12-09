@@ -313,3 +313,4 @@ select.in{appearance:auto;padding:0 8px}
 .ok-card.pop{animation:rise .4s ease both}
 @media (prefers-reduced-motion:reduce){#app.enter main>*,.kpi b,.rdet,.ok-card.pop{animation:none!important}.btn:active,.mrow:active,.chip:active{transform:none}.gauge .gf{transition:none}}
 .gv b{font-size:21px}
+.mrow.rdone{border-color:color-mix(in srgb,var(--rdy) 45%,var(--line));background:color-mix(in srgb,var(--rdy) 7%,var(--card));box-shadow:inset 4px 0 0 var(--rdy)}
