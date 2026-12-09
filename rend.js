@@ -1,0 +1,88 @@
+// Reglas puras del Reporte de rendimiento (sin pantalla ni base de datos).
+import { MAQS, toNum } from './rules.js';
+
+export const JORNADAS = [['T', 'Tarde', 7], ['M', 'Mañana', 8], ['N', 'Noche', 9], ['S', 'Mañana sábado', 5.5], ['E', 'Especial', 12]];
+export const HORAS = Object.fromEntries(JORNADAS.map(j => [j[0], j[2]]));
+// Hebras por máquina (nombres como en la planilla de cálculo de rendimientos)
+export const HEBRAS = { E30: ['A', 'B'], E51: ['A', 'B'], E150: ['A', 'B'], E160: ['1', '2', '3', '4'], E170: ['1', '2', '3', '4'] };
+export const hebrasDe = m => HEBRAS[m] || [''];
+export const CON_ROLLOS = ['E100', 'E150'];
+export const SEMAFORO0 = { verde: 95, amarillo: 85, sobre: 2, sobreRojo: 5 };
+
+// "E 50", "e 130", "E51" → "E51". E50 y E51 son la misma máquina (se guarda como E51, que es la de la app).
+export function normMaq(s) {
+  const x = String(s || '').replace(/\s+/g, '').toUpperCase(), m = /^E(\d+)$/.exec(x); if (!m) return null;
+  const n = m[1] === '50' ? '51' : m[1]; return MAQS.includes('E' + n) ? 'E' + n : null;
+}
+// Jornada que corresponde: horario del operador, o sábado en la mañana (5,5 h). 'E' (especial) se elige a mano.
+export function jornadaDe(h, fecha) {
+  if (h === 'M' && fecha) { const [y, m, d] = fecha.split('-').map(Number); if (new Date(y, m - 1, d).getDay() === 6) return 'S'; }
+  return h;
+}
+// Convierte lo pegado desde Excel (ItemCode, Maq, StdValue, SWeight1, ItemName) en estándar utilizable.
+export function parseEstandar(txt) {
+  const std = {}, nom = {}, problemas = []; let filas = 0;
+  String(txt || '').split(/\r?\n/).forEach((ln, i) => {
+    if (!ln.trim()) return; const c = ln.split('\t').map(x => x.trim());
+    if (/^itemcode$/i.test(c[0])) return; if (c.length < 4) { problemas.push(`Línea ${i + 1}: faltan columnas`); return; }
+    const cod = c[0].replace(/\.0+$/, ''), maq = normMaq(c[1]), kh = toNum(c[2]), pw = toNum(c[3]), name = c[4] || ''; filas++;
+    if (!/^\d+$/.test(cod)) { problemas.push(`Código «${c[0]}» no es numérico`); return; }
+    if (name) nom[cod] = name;
+    if (!maq) { problemas.push(`Código ${cod}: máquina «${c[1]}» no se reconoce (revisar en el Excel)`); return; }
+    if (!(kh > 0)) return; // estándar 0 = esa máquina no produce ese código
+    if (!(pw > 0)) { problemas.push(`Código ${cod} en ${maq}: falta el peso estándar`); return; }
+    const m = std[maq] || (std[maq] = {}), es50 = /^e0*50$/i.test(c[1].replace(/\s+/g, ''));
+    if (m[cod]) {
+      const ex = m[cod], dif = ex[0] !== kh || ex[1] !== pw;
+      if (ex.s50 && !es50) { if (dif) problemas.push(`Código ${cod}: E50 dice ${ex[0]} kg/h y E51 dice ${kh} kg/h (se usa el de E51)`); m[cod] = [kh, pw]; }
+      else if (dif) problemas.push(es50 ? `Código ${cod}: E50 dice ${kh} kg/h y E51 dice ${ex[0]} kg/h (se usa el de E51)` : `Código ${cod} repetido en ${maq} con valores distintos (se usa el primero)`);
+      return;
+    }
+    m[cod] = [kh, pw]; if (es50) Object.defineProperty(m[cod], 's50', { value: true, enumerable: false });
+  });
+  return { std, nom, problemas, filas };
+}
+// Tipo de producto: 'tubo' (u/h), 'tira' (u/h) o 'rollo' (r/h y m/h; el peso estándar es por metro). Solo E100 y E150 hacen rollos.
+export function tipoProd(maq, nombre) {
+  const n = String(nombre || ''); if (!CON_ROLLOS.includes(maq)) return { tipo: 'tubo', largo: 0 };
+  const ms = [...n.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:m|mt|mts|metros?)\b/gi)].map(x => parseFloat(x[1].replace(',', '.')));
+  const largo = ms.length ? ms[ms.length - 1] : 0;
+  if (/\btira\b/i.test(n)) return { tipo: 'tira', largo: 0 };
+  if (/rollo|ca[ñn]eria/i.test(n) || largo >= 25) return { tipo: 'rollo', largo: largo >= 5 ? largo : 0 };
+  return { tipo: 'tubo', largo: 0 };
+}
+export const hrsLabel = h => String(h).replace('.', ',');
+// Estándar expresado en unidades por hora y por turno. s = [kg/h, peso g] (en rollos el peso es por metro).
+export function stdUnidades(tipo, largo, s) {
+  if (!s) return null; const [kh, pw] = s;
+  if (tipo === 'rollo') { const mh = kh * 1000 / pw, rh = largo > 0 ? mh / largo : null; return { kh, pw, uh: rh, mh, rh, etiqueta: 'rollos', u: 'r/h' }; }
+  const uh = kh * 1000 / pw; return { kh, pw, uh, etiqueta: tipo === 'tira' ? 'tiras' : 'unidades', u: 'u/h' };
+}
+// Una hebra: t = segundos (por unidad; en rollos, por 1 metro), p = gramos. base 'm' = pesó 1 metro, 'r' = pesó el rollo completo.
+export function calcHebra(tipo, largo, base, t, p, pesoStd) {
+  const T = typeof t === 'number' ? t : toNum(t), P = typeof p === 'number' ? p : toNum(p); if (!(T > 0) || !(P > 0)) return null;
+  let o;
+  if (tipo === 'rollo') { if (!(largo > 0)) return null; const mh = 3600 / T, gm = base === 'r' ? P / largo : P; o = { mh, rh: mh / largo, uh: mh / largo, kh: mh * gm / 1000, peso: gm }; }
+  else { const uh = 3600 / T; o = { uh, kh: uh * P / 1000, peso: P }; }
+  o.sobre = pesoStd > 0 ? (o.peso / pesoStd - 1) * 100 : null; return o;
+}
+// Máquina completa: suma de hebras activas (u/h, k/h, m/h); sobrepeso = promedio de las hebras (criterio de la planilla).
+export function calcMaq({ maq, tipo, largo, base, hebras, std }) {
+  const hs = hebrasDe(maq), act = []; let falta = 0;
+  hs.forEach((_, i) => { const x = (hebras || [])[i] || {}; if (x.off) return; const r = calcHebra(tipo, largo, base, x.t, x.p, std ? std[1] : 0); if (r) act.push(r); else falta++; });
+  const sum = k => act.reduce((a, r) => a + (r[k] || 0), 0), so = act.filter(r => r.sobre !== null).map(r => r.sobre);
+  const kh = sum('kh'), n = hs.length;
+  return { nAct: act.length, falta, ok: falta === 0 && act.length > 0, uh: sum('uh'), kh, mh: tipo === 'rollo' ? sum('mh') : null, rh: tipo === 'rollo' ? sum('rh') : null,
+    sobre: so.length ? so.reduce((a, b) => a + b, 0) / so.length : null, sobreMax: so.length ? so.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : a, 0) : null,
+    pct: std && std[0] > 0 && act.length ? kh / std[0] * 100 : null, n };
+}
+// Semáforo: verde / amarillo / rojo para rendimiento y sobrepeso; 'g' si no hay dato.
+export function semaforo(c, cfg = SEMAFORO0) {
+  const k = { ...SEMAFORO0, ...(cfg || {}) };
+  const r = c.pct === null || c.pct === undefined ? null : c.pct >= k.verde ? 'v' : c.pct >= k.amarillo ? 'a' : 'r';
+  const a = c.sobre === null || c.sobre === undefined ? null : Math.abs(c.sobre) <= k.sobre ? 'v' : Math.abs(c.sobre) <= k.sobreRojo ? 'a' : 'r';
+  const peor = [r, a].includes('r') ? 'r' : [r, a].includes('a') ? 'a' : (r || a) ? 'v' : null;
+  return { r, s: a, all: peor };
+}
+export const fmt = (x, d = 1) => x === null || x === undefined || isNaN(x) ? '—' : Number(x).toLocaleString('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: d });
+export const fsgn = (x, d = 1) => x === null || x === undefined || isNaN(x) ? '—' : (x > 0 ? '+' : '') + fmt(x, d);
