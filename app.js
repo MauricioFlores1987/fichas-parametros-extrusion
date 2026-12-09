@@ -663,7 +663,7 @@ function vJefe() {
     h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + rCfgCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.4.0</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.4.1</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -782,10 +782,11 @@ function vRhoy() {
   const { cur, prev } = bloque(), maqs = MAQS.filter(m => !enInst(m)), mins = minsTurno();
   const dd = (m, sl) => (S.rdocs || []).find(d => d.maq === m && d.fecha === sl.fecha && d.h === sl.h);
   const pc = maqs.filter(m => !dd(m, cur)).length, pp = maqs.filter(m => !dd(m, prev)).length, hechos = maqs.length - pc, pct = Math.round(hechos / maqs.length * 100);
-  const ban = pc === 0 ? `<div class="banner ok">${ic('check')}<div><b>Reporte del horario ${cur.h} completo</b>Todas las líneas tienen su estado de inicio de turno.</div></div>`
+  const okc = S.rok ? `<div class="ok-card pop"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l8 8 15-17"/></svg><div><b>${esc(S.rok)} reportada</b><div class="sm">Quedó guardada y el jefe ya la ve.</div></div><i class="cf c1"></i><i class="cf c2"></i><i class="cf c3"></i><i class="cf c4"></i><i class="cf c5"></i></div>` : '';
+  const ban0 = pc === 0 ? `<div class="banner ok">${ic('check')}<div><b>Reporte del horario ${cur.h} completo</b>Todas las líneas tienen su estado de inicio de turno.</div></div>`
     : mins > 60 ? `<div class="banner bad" role="alert">${ic('alert')}<div><b>No registrado: ${pc} línea${pc > 1 ? 's' : ''}</b>Pasaron ${mins} min desde el inicio del turno (la ventana es de 60 min). Regístralas ahora.</div></div>`
       : `<div class="banner warn" role="alert">${ic('clock')}<div><b>Faltan ${pc} líneas por reportar</b>Quedan ${60 - mins} min de la ventana de inicio de turno (horario ${cur.h}).</div></div>`;
-  let h = bar('Reporte de rendimiento', `Documento ${dmy(rSlot().fecha)} · Turno ${S.ses.t} · ${S.ses.h}`, { back: 'panel', backIcon: 'grid', backLabel: 'Ir al Panel de Planta' }) + '<main>' + ban +
+  let h = bar('Reporte de rendimiento', `Documento ${dmy(rSlot().fecha)} · Turno ${S.ses.t} · ${S.ses.h}`, { back: 'panel', backIcon: 'grid', backLabel: 'Ir al Panel de Planta' }) + '<main>' + okc + ban0 +
     `<div class="card row sp"><span class="sm"><b>${esc(S.ses.n)}</b><br><span class="muted">Turno ${S.ses.t} · horario ${S.ses.h}</span></span><button class="btn sec sm" data-a="chg">Cambiar</button></div>` +
     `<div class="card"><div class="row sp"><h3>Avance del inicio de turno</h3>${pill(pc ? 'warn' : 'ok', `${hechos} de ${maqs.length}`)}</div><div class="bar-track" style="margin-top:8px"><div class="bar-fill" style="width:${pct}%"></div></div>${pp ? `<div class="sm" style="margin-top:8px;color:var(--bad)"><b>Faltó en el horario ${prev.h}: ${pp} línea${pp > 1 ? 's' : ''}</b></div>` : ''}</div>`;
   NAVES.forEach(n => {
@@ -828,10 +829,11 @@ function rStdHtml(f) {
   return `<div class="card stdc"><div class="row sp"><h3>Estándar de esta línea</h3>${pill('mut', f.tipo === 'rollo' ? 'Rollo' : f.tipo === 'tira' ? 'Tira' : 'Tubo')}</div>
   <div class="stdbig"><b>${fmt(u.uh, 1)}</b><span>${rollo ? 'rollos/h' : 'u/h'}</span>${rollo ? `<b style="margin-left:14px">${fmt(u.mh, 0)}</b><span>m/h</span>` : ''}</div>
   <div class="sm muted">${fmt(u.kh, 0)} kg/h · peso estándar ${fmt(u.pw, 1)} g${rollo ? ' por metro' : ''}${n > 1 ? ` · por hebra ≈ ${fmt(u.uh ? u.uh / n : null, 1)} ${rollo ? 'r/h' : 'u/h'} (${n} hebras)` : ''}</div>
-  <div class="metas">${metas}</div>
+  <div class="metas-t">Meta según jornada <span>(unidades por turno)</span></div><div class="metas">${metas}</div>
   <div class="row" style="margin-top:8px"><button class="chip" data-r="esp" aria-pressed="${!!f.esp}">Turno especial (12 h)</button><span class="sm muted">${f.h === 'M' && jo === 'S' ? 'Sábado: se usa 5,5 h' : 'Meta resaltada = tu jornada'}</span></div></div>`;
 }
-const gauge = (pct, sem) => { const v = pct === null || pct === undefined ? 0 : Math.max(0, Math.min(pct, 120)); return `<div class="gauge g-${sem || 'n'}"><svg viewBox="0 0 120 70" aria-hidden="true"><path class="gb" d="M10 62 A50 50 0 0 1 110 62"/><path class="gf" d="M10 62 A50 50 0 0 1 110 62" style="stroke-dasharray:157;stroke-dashoffset:${(157 * (1 - v / 120)).toFixed(1)}"/></svg><div class="gv"><b>${pct === null || pct === undefined ? '—' : Math.round(pct) + ' %'}</b><span>del estándar</span></div></div>`; };
+const RING = 2 * Math.PI * 44;
+const gauge = (pct, sem) => { const has = pct !== null && pct !== undefined, v = has ? Math.max(0, Math.min(pct, 100)) : 0; return `<div class="gauge g-${sem || 'n'}${has && pct > 100 ? ' over' : ''}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="gb" cx="60" cy="60" r="44"/><circle class="gf" cx="60" cy="60" r="44" transform="rotate(-90 60 60)" style="stroke-dasharray:${RING.toFixed(1)};stroke-dashoffset:${(RING * (1 - v / 100)).toFixed(1)}"/></svg><div class="gv"><b>${has ? Math.round(pct) + ' %' : '—'}</b><span>del estándar</span></div></div>`; };
 function rHebraRes(f, i) {
   const x = f.hebras[i]; if (x.off) return '<span class="muted">No produce: no suma al total.</span>';
   const s = stdOf(f.maq, f.codigo), r = calcHebra(f.tipo, Number(f.largo) || 0, f.base, x.t, x.p, s ? s[1] : 0);
@@ -844,7 +846,7 @@ function rResHtml(f) {
   if (!c.nAct) return `<div class="card"><h3>Resultado de la línea</h3><div class="muted sm">Aparece aquí apenas llenes tiempo y peso.</div></div>`;
   const msg = !s ? 'Sin estándar: se registra pero no se evalúa.' : sem.all === 'v' ? (c.pct !== null && c.pct > 130 ? `Rendimiento ${Math.round(c.pct)} %: muy sobre el estándar. Confirma el tiempo, el código del producto y el número de hebras.` : 'Línea dentro del estándar.') : [c.pct !== null && sem.r !== 'v' ? `Rendimiento ${sem.r === 'r' ? 'bajo' : 'algo bajo'} el estándar (${Math.round(c.pct)} %).` : '', c.sobre !== null && sem.s !== 'v' ? (c.sobre > 0 ? `Sobrepeso de ${fsgn(c.sobre)} %: producto más pesado que el estándar.` : `Peso bajo el estándar (${fsgn(c.sobre)} %).`) : ''].filter(Boolean).join(' ');
   return `<div class="card res res-${sem.all || 'n'}"><div class="row sp"><h3>Resultado de la línea</h3>${s ? pill(semCls(sem.all), semTxt(sem.all)) : pill('dash', 'Sin estándar')}</div>
-  <div class="resgrid">${gauge(c.pct, sem.r || 'n')}<div class="resnum"><div><span>${rollo ? 'Rollos/h' : 'Unidades/h'}</span><b>${fmt(rollo ? c.rh : c.uh, 1)}</b>${u && u.uh ? `<small>est. ${fmt(u.uh, 1)}</small>` : ''}</div><div><span>Kilos/h</span><b>${fmt(c.kh, 1)}</b>${s ? `<small>est. ${fmt(s[0], 0)}</small>` : ''}</div>${rollo ? `<div><span>Metros/h</span><b>${fmt(c.mh, 0)}</b>${u ? `<small>est. ${fmt(u.mh, 0)}</small>` : ''}</div>` : ''}<div><span>Sobrepeso</span><b>${fsgn(c.sobre)} %</b>${c.n > 1 && c.sobreMax !== null ? `<small>peor hebra ${fsgn(c.sobreMax)} %</small>` : ''}</div></div></div>
+  <div class="resgrid">${gauge(c.pct, sem.all || 'n')}<div class="resnum"><div><span>${rollo ? 'Rollos/h' : 'Unidades/h'}</span><b>${fmt(rollo ? c.rh : c.uh, 1)}</b>${u && u.uh ? `<small>est. ${fmt(u.uh, 1)}</small>` : ''}</div><div><span>Kilos/h</span><b>${fmt(c.kh, 1)}</b>${s ? `<small>est. ${fmt(s[0], 0)}</small>` : ''}</div>${rollo ? `<div><span>Metros/h</span><b>${fmt(c.mh, 0)}</b>${u ? `<small>est. ${fmt(u.mh, 0)}</small>` : ''}</div>` : ''}<div><span>Sobrepeso</span><b>${fsgn(c.sobre)} %</b>${c.n > 1 && c.sobreMax !== null ? `<small>peor hebra ${fsgn(c.sobreMax)} %</small>` : ''}</div></div></div>
   <div class="sm" style="margin-top:8px">${esc(msg)}</div>${c.falta ? `<div class="sm muted">Faltan datos de ${c.falta} hebra${c.falta > 1 ? 's' : ''} (o márcalas «No produce»).</div>` : ''}</div>`;
 }
 function vRreg() {
@@ -874,7 +876,7 @@ function vRreg() {
 function updR() {
   const f = S.rf; if (!f || S.view !== 'rreg' || f.estado !== 'prod') return; const c = rCalc(f);
   hebrasDe(f.maq).forEach((_, i) => { const e = $('#hr_' + i); if (e) e.innerHTML = rHebraRes(f, i); });
-  const r = $('#rres'); if (r) r.innerHTML = rResHtml(f); const sd = $('#rstd'); if (sd && S._rstd) sd.innerHTML = rStdHtml(f); S._rstd = false;
+  const r = $('#rres'); if (r) { const old = r.querySelector('.gf'), from = old ? old.style.strokeDashoffset : RING.toFixed(1); r.innerHTML = rResHtml(f); const nw = r.querySelector('.gf'); if (nw) { const to = nw.style.strokeDashoffset; nw.style.strokeDashoffset = from; void nw.getBoundingClientRect(); nw.style.strokeDashoffset = to; } } const sd = $('#rstd'); if (sd && S._rstd) sd.innerHTML = rStdHtml(f); S._rstd = false;
   const t = $('#rtot'); if (t) t.innerHTML = `<b>${c.nAct}</b> de ${c.n} hebras`; const b = $('#rsave'); if (b) { b.disabled = !rOk(f); b.style.opacity = rOk(f) ? 1 : .5; }
 }
 async function guardarRend() {
@@ -887,7 +889,9 @@ async function guardarRend() {
     std: s ? { kh: s[0], pw: s[1], uh: u ? u.uh : null, mh: u ? u.mh : null, meta: u && u.uh ? u.uh * HORAS[jo] : null } : null, sinStd: f.estado === 'prod' && !s,
     sem: sem.all, semR: sem.r, semS: sem.s, min: ex ? ex.min : mins, tarde: ex ? !!ex.tarde : mins > 60, creado: ex ? ex.creado : iso(), actualizado: iso() };
   if (ex && opName(ex.operador) !== opName(S.ses.n)) doc.corrigio = S.ses.n;
-  const r = await guardar(store.set('rendimiento', f.id, doc)); toast(r === 'ok' ? 'Reporte guardado' : 'Guardado en el celular · se enviará cuando haya señal');
+  let r; try { r = await guardar(store.set('rendimiento', f.id, JSON.parse(JSON.stringify(doc)))); } catch (e) { return toast('No se pudo guardar: ' + (e && e.message || e)); }
+  toast(r === 'ok' ? 'Reporte guardado' : 'Guardado en el celular · se enviará cuando haya señal');
+  S.rok = f.maq; clearTimeout(S._rokT); S._rokT = setTimeout(() => { S.rok = null; if (S.view === 'rhoy') { S._keep = true; paint(); } }, 4500);
   S.rf = null; go('rhoy');
 }
 /* ----- tablero del jefe, por nave ----- */
@@ -982,11 +986,11 @@ function html() {
 }
 function paint() {
   const a = $('#app'), sx = scrollY, keep = {}; ['jn', 'jp', 'sp1', 'sp2', 'sc', 'cq', 'idc', 'nm_Compuesto', 'nm_Reciclado', 'nlab'].forEach(i => { const e = $('#' + i); if (e) keep[i] = e.value; });
-  a.innerHTML = html(); Object.keys(keep).forEach(i => { const e = $('#' + i); if (e && !e.value) e.value = keep[i]; });
+  if (S._keep) a.classList.remove('enter'); a.innerHTML = html(); Object.keys(keep).forEach(i => { const e = $('#' + i); if (e && !e.value) e.value = keep[i]; });
   const nav = $('#nav'), show = ['hoy', 'reg', 'rhoy', 'rreg', 'cons', 'jefe'].includes(S.view) && !(['hoy', 'reg', 'rhoy', 'rreg'].includes(S.view) && !S.ses); nav.hidden = !show; $('#navin').innerHTML = navHtml();
   if (S._keep) { scrollTo(0, sx); S._keep = false; }
 }
-function go(v) { if (v === 'hoy' || v === 'rhoy') S.after = v; S.view = v; S.setupErr = ''; if (v !== 'reg') S.form = null; if (v !== 'rreg') S.rf = null; if (v === 'hoy') ensureHoy(); if (v === 'rhoy') ensureRend(); paint(); scrollTo(0, 0); if (v === 'jefe' && S.jefe) cargarJ(); if (v === 'cons') loadOps(); }
+function go(v) { if (v === 'hoy' || v === 'rhoy') S.after = v; S.view = v; S.setupErr = ''; if (v !== 'reg') S.form = null; if (v !== 'rreg') S.rf = null; if (v === 'hoy') ensureHoy(); if (v === 'rhoy') ensureRend(); paint(); { const ap = $('#app'); ap.classList.remove('enter'); void ap.offsetWidth; ap.classList.add('enter'); clearTimeout(S._entT); S._entT = setTimeout(() => ap.classList.remove('enter'), 900); } scrollTo(0, 0); if (v === 'jefe' && S.jefe) cargarJ(); if (v === 'cons') loadOps(); }
 async function ensureHoy() {
   S.unsub.forEach(u => u()); S.unsub = [];
   if (!S.ses) return; await loadOps();
