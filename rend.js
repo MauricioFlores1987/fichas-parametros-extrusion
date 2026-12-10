@@ -7,7 +7,11 @@ export const HORAS = Object.fromEntries(JORNADAS.map(j => [j[0], j[2]]));
 export const HEBRAS = { E30: ['A', 'B'], E51: ['A', 'B'], E150: ['A', 'B'], E160: ['1', '2', '3', '4'], E170: ['1', '2', '3', '4'] };
 export const hebrasDe = m => HEBRAS[m] || [''];
 export const CON_ROLLOS = ['E100', 'E150'];
-export const SEMAFORO0 = { verde: 95, amarillo: 85, sobre: 2, sobreRojo: 5 };
+export const SEMAFORO0 = { verde: 95, amarillo: 85, sobre: 2, sobreRojo: 5, guard: 30 };
+export const MUESTRA_MAQS = ['E80', 'E100', 'E120', 'E130', 'E150'];
+export const ROLLO_SOLO = ['E120'];
+// Largo nominal (m) que aparece en el nombre del producto; 0 si no lo trae.
+export function largoNom(nombre) { const ms = [...String(nombre || '').matchAll(/(\d+(?:[.,]\d+)?)\s*(?:m|mt|mts|metros?)\b/gi)].map(x => parseFloat(x[1].replace(',', '.'))); return ms.length ? ms[ms.length - 1] : 0; }
 
 // "E 50", "e 130", "E51" → "E51". E50 y E51 son la misma máquina (se guarda como E51, que es la de la app).
 export function normMaq(s) {
@@ -44,12 +48,12 @@ export function parseEstandar(txt) {
 }
 // Tipo de producto: 'tubo' (u/h), 'tira' (u/h) o 'rollo' (r/h y m/h; el peso estándar es por metro). Solo E100 y E150 hacen rollos.
 export function tipoProd(maq, nombre) {
-  const n = String(nombre || ''); if (!CON_ROLLOS.includes(maq)) return { tipo: 'tubo', largo: 0 };
-  const ms = [...n.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:m|mt|mts|metros?)\b/gi)].map(x => parseFloat(x[1].replace(',', '.')));
-  const largo = ms.length ? ms[ms.length - 1] : 0;
-  if (/\btira\b/i.test(n)) return { tipo: 'tira', largo: 0 };
+  const n = String(nombre || ''), largo = largoNom(n);
+  if (ROLLO_SOLO.includes(maq)) return { tipo: 'rollo', largo: largo >= 5 ? largo : 0 };
+  if (!CON_ROLLOS.includes(maq)) return { tipo: 'tubo', largo };
+  if (/\btira\b/i.test(n)) return { tipo: 'tira', largo };
   if (/rollo|ca[ñn]eria/i.test(n) || largo >= 25) return { tipo: 'rollo', largo: largo >= 5 ? largo : 0 };
-  return { tipo: 'tubo', largo: 0 };
+  return { tipo: 'tubo', largo };
 }
 export const hrsLabel = h => String(h).replace('.', ',');
 // Estándar expresado en unidades por hora y por turno. s = [kg/h, peso g] (en rollos el peso es por metro).
@@ -58,18 +62,20 @@ export function stdUnidades(tipo, largo, s) {
   if (tipo === 'rollo') { const mh = kh * 1000 / pw, rh = largo > 0 ? mh / largo : null; return { kh, pw, uh: rh, mh, rh, etiqueta: 'rollos', u: 'r/h' }; }
   const uh = kh * 1000 / pw; return { kh, pw, uh, etiqueta: tipo === 'tira' ? 'tiras' : 'unidades', u: 'u/h' };
 }
-// Una hebra: t = segundos (por unidad; en rollos, por 1 metro), p = gramos. base 'm' = pesó 1 metro, 'r' = pesó el rollo completo.
-export function calcHebra(tipo, largo, base, t, p, pesoStd) {
-  const T = typeof t === 'number' ? t : toNum(t), P = typeof p === 'number' ? p : toNum(p); if (!(T > 0) || !(P > 0)) return null;
-  let o;
-  if (tipo === 'rollo') { if (!(largo > 0)) return null; const mh = 3600 / T, gm = base === 'r' ? P / largo : P; o = { mh, rh: mh / largo, uh: mh / largo, kh: mh * gm / 1000, peso: gm }; }
-  else { const uh = 3600 / T; o = { uh, kh: uh * P / 1000, peso: P }; }
-  o.sobre = pesoStd > 0 ? (o.peso / pesoStd - 1) * 100 : null; return o;
+// Una hebra: ver calcHebra.
+// o = { t: segundos, p: gramos, lm: largo de la muestra (mm), modo: 'c' completo | 's' muestra, tmod: 'm' tiempo de 1 m | 'r' del rollo completo }.
+// Tubos/tiras: peso real = Pm·Ln/Lm (muestra) o P (completo). Rollos: g/m = Pm·1000/Lm (muestra) o P/largo (rollo completo).
+export function calcHebra(tipo, largo, o, pesoStd) {
+  o = o || {}; const T = toNum(o.t), P = toNum(o.p), mu = o.modo === 's', Lm = toNum(o.lm); if (!(T > 0) || !(P > 0)) return null; if (mu && !(Lm > 0)) return null;
+  let q;
+  if (tipo === 'rollo') { if (!(largo > 0)) return null; const gm = mu ? P * 1000 / Lm : P / largo; let mh, rh; if (o.tmod === 'r') { rh = 3600 / T; mh = rh * largo; } else { mh = 3600 / T; rh = mh / largo; } q = { mh, rh, uh: rh, kh: mh * gm / 1000, peso: gm, pesoU: gm * largo }; }
+  else { if (mu && !(largo > 0)) return null; const pu = mu ? P * largo * 1000 / Lm : P, uh = 3600 / T; q = { uh, kh: uh * pu / 1000, peso: pu, pesoU: pu }; }
+  q.sobre = pesoStd > 0 ? (q.peso / pesoStd - 1) * 100 : null; return q;
 }
 // Máquina completa: suma de hebras activas (u/h, k/h, m/h); sobrepeso = promedio de las hebras (criterio de la planilla).
-export function calcMaq({ maq, tipo, largo, base, hebras, std }) {
+export function calcMaq({ maq, tipo, largo, modo, tmod, hebras, std }) {
   const hs = hebrasDe(maq), act = []; let falta = 0;
-  hs.forEach((_, i) => { const x = (hebras || [])[i] || {}; if (x.off) return; const r = calcHebra(tipo, largo, base, x.t, x.p, std ? std[1] : 0); if (r) act.push(r); else falta++; });
+  hs.forEach((_, i) => { const x = (hebras || [])[i] || {}; if (x.off) return; const r = calcHebra(tipo, largo, { t: x.t, p: x.p, lm: x.lm, modo, tmod }, std ? std[1] : 0); if (r) act.push(r); else falta++; });
   const sum = k => act.reduce((a, r) => a + (r[k] || 0), 0), so = act.filter(r => r.sobre !== null).map(r => r.sobre);
   const kh = sum('kh'), n = hs.length;
   return { nAct: act.length, falta, ok: falta === 0 && act.length > 0, uh: sum('uh'), kh, mh: tipo === 'rollo' ? sum('mh') : null, rh: tipo === 'rollo' ? sum('rh') : null,

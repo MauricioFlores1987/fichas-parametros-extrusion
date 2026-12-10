@@ -1,6 +1,6 @@
 import { HORARIOS, MOTIVOS, NAVES, MAQS, pad, ymd, dmy, addDays, horarioAt, docFecha, slotAt, slotStart, prevSlot, esAnormal, toNum, normNum, clave, parecidos, listo, completo, estadoBloque, slug, sha } from './rules.js';
 import { abrirAlmacen } from './store.js';
-import { JORNADAS, HORAS, hebrasDe, CON_ROLLOS, SEMAFORO0, jornadaDe, parseEstandar, tipoProd, hrsLabel, stdUnidades, calcHebra, calcMaq, semaforo, fmt, fsgn } from './rend.js';
+import { JORNADAS, HORAS, hebrasDe, CON_ROLLOS, MUESTRA_MAQS, ROLLO_SOLO, largoNom, SEMAFORO0, jornadaDe, parseEstandar, tipoProd, hrsLabel, stdUnidades, calcHebra, calcMaq, semaforo, fmt, fsgn } from './rend.js';
 import { construirLibro } from './xlsx.js';
 
 const KPI_URL = 'https://mauricioflores1987.github.io/kpi-extrusion-turno3/';
@@ -664,7 +664,7 @@ function vJefe() {
     h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + rCfgCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.4.2</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.5.0</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -748,12 +748,13 @@ async function exportar(modo) {
 }
 
 /* ====================== Reporte de rendimiento ====================== */
-let STD = null, RCFG = { ...SEMAFORO0 };
+let STD = null, RCFG = { ...SEMAFORO0 }, LARGOS = {};
 async function loadStd(force) {
   if (STD && !force) return;
   try { STD = { ...(await getJSON('estandar.json')), src: 'app' }; } catch (e) { STD = { std: {}, nom: {}, problemas: ['No se pudo cargar el estándar de la app'], v: '', filas: 0, src: 'app' }; }
   try { const o = await store.get('config', 'estandar'); if (o && o.txt) { const r = parseEstandar(o.txt); STD = { v: o.v || '', filas: r.filas, std: r.std, nom: r.nom, problemas: r.problemas, src: 'jefe' }; } } catch (e) { }
   try { const c = await store.get('config', 'rend'); if (c) RCFG = { ...SEMAFORO0, ...c }; } catch (e) { }
+  try { const l = await store.get('config', 'largos'); LARGOS = (l && l.m) || {}; } catch (e) { }
 }
 const stdOf = (m, c) => (STD && STD.std[m] && STD.std[m][c]) || null;
 const nomDe = c => PROD[c] || (STD && STD.nom && STD.nom[c]) || '';
@@ -765,9 +766,19 @@ const PREVH = { M: 'N', T: 'M', N: 'T' };
 function rBloque() { const cur = rSlot(), ph = PREVH[cur.h]; let pf = cur.fecha; if (cur.h === 'N') { const d = new Date(cur.fecha + 'T12:00:00'); d.setDate(d.getDate() - 1); pf = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); } return { cur, prev: { fecha: pf, h: ph } }; }
 const rAjeno = () => slotAt(now()).h !== S.ses.h;
 const minsTurno = () => Math.max(0, Math.floor((now() - slotStart(now())) / 60000));
-function rFix(f) { if (f.tipoMan) return; const tp = tipoProd(f.maq, nomDe(f.codigo)); f.tipo = tp.tipo; f.largo = tp.largo; }
-function rCalc(f) { return calcMaq({ maq: f.maq, tipo: f.tipo, largo: Number(f.largo) || 0, base: f.base, hebras: f.hebras, std: stdOf(f.maq, f.codigo) }); }
-function rOk(f) { const c = rCalc(f); return !!nomDe(f.codigo) && c.ok && (f.tipo !== 'rollo' || Number(f.largo) > 0); }
+function rFix(f) { const tp = tipoProd(f.maq, nomDe(f.codigo)); if (!f.tipoMan) f.tipo = tp.tipo; if (!f.largoMan) f.largo = tp.largo || LARGOS[f.codigo] || 0; f.lgAuto = !!tp.largo; }
+const conMuestra = m => MUESTRA_MAQS.includes(m);
+function rCalc(f) { return calcMaq({ maq: f.maq, tipo: f.tipo, largo: Number(f.largo) || 0, modo: f.modo, tmod: f.tmod, hebras: f.hebras, std: stdOf(f.maq, f.codigo) }); }
+// Avisos de coherencia: hebras cuyo sobrepeso supera el límite (por defecto ±30 %) y la causa más probable.
+function rHint(f, x) {
+  const s = stdOf(f.maq, f.codigo); if (!s) return null; const r = calcHebra(f.tipo, Number(f.largo) || 0, x, s[1]); if (!r || r.sobre === null || Math.abs(r.sobre) <= (RCFG.guard || 30)) return null;
+  const pw = s[1], P = toNum(x.p), L = Number(f.largo) || 0; let t = `Sobrepeso de ${fsgn(r.sobre, 0)} %: revisa el peso, el largo y el código del producto.`;
+  if (f.tipo === 'rollo') { if (f.modo === 'c' && P / pw >= .6 && P / pw <= 1.6) t = 'El peso ingresado se parece al de 1 metro. Si pesaste un trozo, cambia a «Muestra».'; else if (L && r.peso / pw >= .7 * L && r.peso / pw <= 1.4 * L) t = f.modo === 's' ? 'El peso parece el del rollo completo, pero el estándar es por metro. Si pesaste el rollo entero, cambia a «Completo».' : 'El peso parece mayor al rollo completo. Revisa el largo del rollo.'; }
+  else if (f.modo === 'c' && r.sobre < 0) t = 'El peso es muy bajo para una unidad completa. Si pesaste un trozo, cambia a «Muestra».';
+  return t;
+}
+const rAnoms = f => f.hebras.map((x, i) => x.off ? null : rHint(f, { ...x, modo: f.modo, tmod: f.tmod })).filter(Boolean);
+function rOk(f) { const c = rCalc(f); return !!nomDe(f.codigo) && c.ok && (f.tipo !== 'rollo' || Number(f.largo) > 0) && (f.modo !== 's' || f.tipo === 'rollo' || Number(f.largo) > 0) && (!rAnoms(f).length || f.conf); }
 async function ensureRend() {
   S.unsub.forEach(u => u()); S.unsub = []; if (!S.ses) return; await Promise.all([loadStd(), loadOps()]);
   const { cur, prev } = rBloque(), fechas = [...new Set([cur.fecha, prev.fecha])], bk = {}; S.rdocs = [];
@@ -813,9 +824,9 @@ async function abrirRend(m) {
     const last = hist.filter(d => d.id !== id && d.codigo).sort((a, b) => (b.actualizado || '').localeCompare(a.actualizado || ''))[0];
     const hs = hebrasDe(m);
     const f = { id, maq: m, fecha: sl.fecha, h: sl.h, ex, estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', obs: ex ? ex.obs || '' : '', codigo: ex ? ex.codigo || '' : (last ? last.codigo : ''), sug: !ex && !!last,
-      esp: !!ex && ex.jornada === 'E', tipo: ex ? ex.tipo : 'tubo', largo: ex ? ex.largo || 0 : 0, base: ex ? ex.base || 'm' : 'm', tipoMan: !!ex && !!ex.tipoMan,
-      hebras: hs.map((_, i) => ex && ex.hebras && ex.hebras[i] ? { t: String(ex.hebras[i].t ?? ''), p: String(ex.hebras[i].p ?? ''), off: !!ex.hebras[i].off } : { t: '', p: '', off: false }), hist, ro: !!ex && opName(ex.operador) !== opName(S.ses.n) && !S.jefe };
-    if (!ex) rFix(f); S.rf = f; S.view = 'rreg';
+      esp: !!ex && ex.jornada === 'E', tipo: ex ? ex.tipo : 'tubo', largo: ex ? ex.largo || 0 : 0, modo: ex && ex.modo ? ex.modo : 'c', tmod: ex && ex.tmod ? ex.tmod : 'm', conf: !!ex && !!ex.conf, largoMan: !!ex && !!ex.largo, tipoMan: !!ex && !!ex.tipoMan,
+      hebras: hs.map((_, i) => ex && ex.hebras && ex.hebras[i] ? { t: String(ex.hebras[i].t ?? ''), p: String(ex.hebras[i].p ?? ''), lm: String(ex.hebras[i].lm ?? ''), off: !!ex.hebras[i].off } : { t: '', p: '', lm: '', off: false }), hist, ro: !!ex && opName(ex.operador) !== opName(S.ses.n) && !S.jefe };
+    if (!ex) rFix(f); else f.lgAuto = !!tipoProd(f.maq, nomDe(f.codigo)).largo; S.rf = f; S.view = 'rreg';
   } catch (e) { toast('No se pudo abrir: ' + e.message); }
   S.busy = false; paint(); scrollTo(0, 0);
 }
@@ -840,18 +851,20 @@ const RING = 2 * Math.PI * 44;
 const gauge = (pct, sem) => { const has = pct !== null && pct !== undefined, v = has ? Math.max(0, Math.min(pct, 100)) : 0; return `<div class="gauge g-${sem || 'n'}${has && pct > 100 ? ' over' : ''}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="gb" cx="60" cy="60" r="44"/><circle class="gf" cx="60" cy="60" r="44" transform="rotate(-90 60 60)" style="stroke-dasharray:${RING.toFixed(1)};stroke-dashoffset:${(RING * (1 - v / 100)).toFixed(1)}"/></svg><div class="gv"><b>${has ? Math.round(pct) + ' %' : '—'}</b><span>del estándar</span></div></div>`; };
 function rHebraRes(f, i) {
   const x = f.hebras[i]; if (x.off) return '<span class="muted">No produce: no suma al total.</span>';
-  const s = stdOf(f.maq, f.codigo), r = calcHebra(f.tipo, Number(f.largo) || 0, f.base, x.t, x.p, s ? s[1] : 0);
+  const s = stdOf(f.maq, f.codigo), r = calcHebra(f.tipo, Number(f.largo) || 0, { ...x, modo: f.modo, tmod: f.tmod }, s ? s[1] : 0);
   if (!r) return '<span class="muted">Escribe tiempo y peso para ver el resultado.</span>';
   const so = r.sobre === null ? '' : ` · <b style="color:var(--${Math.abs(r.sobre) <= RCFG.sobre ? 'ok' : Math.abs(r.sobre) <= RCFG.sobreRojo ? 'warn' : 'bad'})">sobrepeso ${fsgn(r.sobre)} %</b>`;
-  return f.tipo === 'rollo' ? `<b>${fmt(r.rh, 2)}</b> r/h · ${fmt(r.mh, 0)} m/h · ${fmt(r.kh, 1)} kg/h${so}` : `<b>${fmt(r.uh, 1)}</b> u/h · ${fmt(r.kh, 1)} kg/h${so}`;
+  const pr = f.modo === 's' ? `<div class="sm muted">Peso real calculado: <b>${f.tipo === 'rollo' ? fmt(r.peso, 1) + ' g/m · ' + fmt(r.pesoU / 1000, 2) + ' kg el rollo' : fmt(r.peso, 0) + ' g · ' + fmt(r.peso / 1000, 2) + ' kg'}</b></div>` : '';
+  return (f.tipo === 'rollo' ? `<b>${fmt(r.rh, 2)}</b> r/h · ${fmt(r.mh, 0)} m/h · ${fmt(r.kh, 1)} kg/h${so}` : `<b>${fmt(r.uh, 1)}</b> u/h · ${fmt(r.kh, 1)} kg/h${so}`) + pr;
 }
 function rResHtml(f) {
   const c = rCalc(f), s = stdOf(f.maq, f.codigo), sem = semaforo(c, RCFG), u = s ? stdUnidades(f.tipo, Number(f.largo) || 0, s) : null, rollo = f.tipo === 'rollo';
   if (!c.nAct) return `<div class="card"><h3>Resultado de la línea</h3><div class="muted sm">Aparece aquí apenas llenes tiempo y peso.</div></div>`;
+  const an = rAnoms(f), anH = an.length ? `<div class="banner bad" role="alert">${ic('alert')}<div><b>Revisa esta medición</b>${esc(an[0])}<div style="margin-top:8px"><button class="chip" data-r="conf" aria-pressed="${!!f.conf}">Confirmo que la medición es correcta</button></div></div></div>` : '';
   const msg = !s ? 'Sin estándar: se registra pero no se evalúa.' : sem.all === 'v' ? (c.pct !== null && c.pct > 130 ? `Rendimiento ${Math.round(c.pct)} %: muy sobre el estándar. Confirma el tiempo, el código del producto y el número de hebras.` : 'Línea dentro del estándar.') : [c.pct !== null && sem.r !== 'v' ? `Rendimiento ${sem.r === 'r' ? 'bajo' : 'algo bajo'} el estándar (${Math.round(c.pct)} %).` : '', c.sobre !== null && sem.s !== 'v' ? (c.sobre > 0 ? `Sobrepeso de ${fsgn(c.sobre)} %: producto más pesado que el estándar.` : `Peso bajo el estándar (${fsgn(c.sobre)} %).`) : ''].filter(Boolean).join(' ');
   return `<div class="card res res-${sem.all || 'n'}"><div class="row sp"><h3>Resultado de la línea</h3>${s ? pill(semCls(sem.all), semTxt(sem.all)) : pill('dash', 'Sin estándar')}</div>
   <div class="resgrid">${gauge(c.pct, sem.all || 'n')}<div class="resnum"><div><span>${rollo ? 'Rollos/h' : 'Unidades/h'}</span><b>${fmt(rollo ? c.rh : c.uh, 1)}</b>${u && u.uh ? `<small>est. ${fmt(u.uh, 1)}</small>` : ''}</div><div><span>Kilos/h</span><b>${fmt(c.kh, 1)}</b>${s ? `<small>est. ${fmt(s[0], 0)}</small>` : ''}</div>${rollo ? `<div><span>Metros/h</span><b>${fmt(c.mh, 0)}</b>${u ? `<small>est. ${fmt(u.mh, 0)}</small>` : ''}</div>` : ''}<div><span>Sobrepeso</span><b>${fsgn(c.sobre)} %</b>${c.n > 1 && c.sobreMax !== null ? `<small>peor hebra ${fsgn(c.sobreMax)} %</small>` : ''}</div></div></div>
-  <div class="sm" style="margin-top:8px">${esc(msg)}</div>${c.falta ? `<div class="sm muted">Faltan datos de ${c.falta} hebra${c.falta > 1 ? 's' : ''} (o márcalas «No produce»).</div>` : ''}</div>`;
+  ${anH}<div class="sm" style="margin-top:8px">${esc(msg)}</div>${c.falta ? `<div class="sm muted">Faltan datos de ${c.falta} hebra${c.falta > 1 ? 's' : ''} (o márcalas «No produce»).</div>` : ''}</div>`;
 }
 function vRreg() {
   const f = S.rf, ro = f.ro ? 'disabled' : '', hs = hebrasDe(f.maq), rollo = f.tipo === 'rollo';
@@ -863,15 +876,24 @@ function vRreg() {
     return h + `<div class="card"><h3>Motivo de la detención</h3><div class="sel-list">${MOTIVOS.map(m => `<button class="mrow" ${ro} data-r="mot" data-v="${esc(m)}" aria-pressed="${f.motivo === m}" style="${f.motivo === m ? 'border-color:var(--accent);background:var(--navy-tint)' : ''}"><span class="mmid"><b>${esc(m)}</b></span>${f.motivo === m ? pill('ok', '', 'check') : ''}</button>`).join('')}</div></div><button class="btn full" data-r="save" ${ro} ${f.motivo ? '' : 'disabled style="opacity:.5"'}>Guardar estado de la línea</button></main>`;
   }
   h += `<div id="rstd">${rStdHtml(f)}</div>`;
-  if (CON_ROLLOS.includes(f.maq)) {
-    h += `<div class="card"><h3>Tipo de producto</h3><div class="seg" role="group"><button data-r="tipo" data-v="rollo" ${ro} aria-pressed="${rollo}">Rollo</button><button data-r="tipo" data-v="tira" ${ro} aria-pressed="${f.tipo !== 'rollo'}">Tira / tubo</button></div>
-    ${rollo ? `<label class="f2" for="rlargo">Largo total del rollo (m)</label><input class="in" id="rlargo" data-ri="largo" inputmode="decimal" ${ro} value="${f.largo || ''}" placeholder="Ej. 100">
-    <label class="f2">¿Qué pesaste?</label><div class="seg" role="group"><button data-r="base" data-v="m" ${ro} aria-pressed="${f.base === 'm'}">1 metro de muestra</button><button data-r="base" data-v="r" ${ro} aria-pressed="${f.base === 'r'}">Rollo completo</button></div>` : ''}</div>`;
+  const cr = CON_ROLLOS.includes(f.maq), cm = conMuestra(f.maq), sol = ROLLO_SOLO.includes(f.maq), muestra = cm && f.modo === 's', needL = rollo || muestra;
+  if (cr || cm || sol) {
+    h += `<div class="card"><h3>Cómo mediste</h3>`;
+    if (cr) h += `<label class="f2" style="margin-top:4px">Tipo de producto</label><div class="seg" role="group"><button data-r="tipo" data-v="rollo" ${ro} aria-pressed="${rollo}">Rollo</button><button data-r="tipo" data-v="tira" ${ro} aria-pressed="${!rollo}">Tira / tubo</button></div>`;
+    if (cm) h += `<label class="f2">Peso medido con</label><div class="seg" role="group"><button data-r="modo" data-v="c" ${ro} aria-pressed="${f.modo === 'c'}">${rollo ? 'Rollo completo' : 'Unidad completa'}</button><button data-r="modo" data-v="s" ${ro} aria-pressed="${f.modo === 's'}">Muestra</button></div>${muestra ? '<div class="sm muted" style="margin-top:4px">Pesa un trozo y mide su largo real. Peso real = peso de la muestra × largo nominal ÷ largo de la muestra.</div>' : ''}`;
+    if (rollo) h += `<label class="f2">Tiempo medido</label><div class="seg" role="group"><button data-r="tmod" data-v="m" ${ro} aria-pressed="${f.tmod === 'm'}">De 1 metro</button><button data-r="tmod" data-v="r" ${ro} aria-pressed="${f.tmod === 'r'}">Del rollo completo</button></div>`;
+    if (needL) h += `<label class="f2" for="rlargo">${rollo ? 'Largo total del rollo (m)' : 'Largo nominal del producto (m)'}</label><input class="in" id="rlargo" data-ri="largo" inputmode="decimal" ${ro} value="${f.largo || ''}" placeholder="Ej. ${rollo ? 100 : 6}">
+    <div class="sm muted" id="rlgmsg" style="margin-top:4px">${f.lgAuto ? 'Tomado del nombre del producto.' : f.largo ? 'Recordado de un reporte anterior; corrígelo si cambió.' : 'El nombre del producto no trae el largo; digítalo' + (rollo && f.maq === 'E120' ? ' o elige uno:' : '.')}</div>${rollo && f.maq === 'E120' ? `<div class="row" style="margin-top:6px">${[100, 120].map(n => `<button class="chip" data-r="lg" data-v="${n}" ${ro} aria-pressed="${Number(f.largo) === n}">${n} m</button>`).join('')}</div>` : ''}`;
+    h += '</div>';
   }
   hs.forEach((nm, i) => { const x = f.hebras[i];
     h += `<div class="card hb" id="hb_${i}"><div class="row sp"><h3>${hs.length > 1 ? 'Hebra ' + esc(nm) : 'Medición'}</h3>${hs.length > 1 ? `<button class="chip" data-r="off" data-i="${i}" ${ro} aria-pressed="${!!x.off}">No produce</button>` : ''}</div>`;
-    if (!x.off) h += `<div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1"><label class="f2" style="margin-top:6px" for="rt_${i}">${rollo ? 'Tiempo de 1 metro (s)' : 'Tiempo por unidad (s)'}</label><input class="in rin" id="rt_${i}" data-ri="t" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.t)}" placeholder="s"></div>
-      <div style="flex:1"><label class="f2" style="margin-top:6px" for="rp_${i}">${rollo ? (f.base === 'r' ? 'Peso del rollo (g)' : 'Peso de 1 metro (g)') : 'Peso real (g)'}</label><input class="in rin" id="rp_${i}" data-ri="p" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.p)}" placeholder="g"></div></div>`;
+    if (!x.off) { const ex0 = stdOf(f.maq, f.codigo), pw = ex0 ? ex0[1] : 0, L = Number(f.largo) || 0;
+      const esp = !pw ? '' : rollo ? (muestra ? `Esperado ≈ ${fmt(pw, 0)} g por cada metro de la muestra` : `Esperado ≈ ${fmt(pw * L, 0)} g el rollo completo (${fmt(pw, 0)} g/m × ${L || '?'} m)`) : (muestra ? `Esperado ≈ ${fmt(pw / (L || 1) / 1000 * 1000, 0)} g por cada metro de la muestra` : `Esperado ≈ ${fmt(pw, 0)} g por unidad`);
+      h += `<div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1"><label class="f2" style="margin-top:6px" for="rt_${i}">${rollo ? (f.tmod === 'r' ? 'Tiempo del rollo (s)' : 'Tiempo de 1 metro (s)') : 'Tiempo por unidad (s)'}</label><input class="in rin" id="rt_${i}" data-ri="t" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.t)}" placeholder="s"></div>
+      <div style="flex:1"><label class="f2" style="margin-top:6px" for="rp_${i}">${muestra ? 'Peso de la muestra (g)' : rollo ? 'Peso del rollo (g)' : 'Peso real (g)'}</label><input class="in rin" id="rp_${i}" data-ri="p" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.p)}" placeholder="g"></div></div>
+      ${muestra ? `<label class="f2" style="margin-top:8px" for="rl_${i}">Largo de la muestra (mm)</label><input class="in rin" id="rl_${i}" data-ri="lm" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.lm)}" placeholder="mm">` : ''}
+      ${esp ? `<div class="hint">${esc(esp)}</div>` : ''}`; }
     h += `<div class="hres" id="hr_${i}">${rHebraRes(f, i)}</div></div>`; });
   h += `<div id="rres">${rResHtml(f)}</div><div class="card"><label class="f2" style="margin-top:0" for="robs">Observaciones</label><textarea class="in" id="robs" data-ri="obs" ${ro} placeholder="Opcional">${esc(f.obs)}</textarea></div>`;
   const c = rCalc(f); h += `<div class="sticky"><div class="card row sp savebar"><span id="rtot"><b>${c.nAct}</b> de ${c.n} hebras</span><button class="btn" id="rsave" data-r="save" ${ro} ${rOk(f) ? '' : 'disabled style="opacity:.5"'}>Guardar reporte</button></div></div></main>`;
@@ -887,13 +909,14 @@ async function guardarRend() {
   const f = S.rf; if (f.estado === 'prod' && !rOk(f)) return toast('Faltan datos por completar'); if (f.estado === 'det' && !f.motivo) return toast('Elige el motivo');
   const s = stdOf(f.maq, f.codigo), jo = jorDe(f), u = s ? stdUnidades(f.tipo, Number(f.largo) || 0, s) : null, c = f.estado === 'prod' ? rCalc(f) : null, sem = c ? semaforo(c, RCFG) : { all: null, r: null, s: null }, ex = f.ex, mins = minsTurno();
   const doc = { maq: f.maq, nave: NAVES.find(n => n.ms.includes(f.maq)).n, fecha: f.fecha, h: f.h, turno: S.ses.t, operador: S.ses.n, estado: f.estado, motivo: f.estado === 'det' ? f.motivo : '', obs: f.obs || '', codigo: f.codigo, nombre: nomDe(f.codigo),
-    jornada: jo, horas: HORAS[jo], tipo: f.tipo, tipoMan: !!f.tipoMan, largo: Number(f.largo) || 0, base: f.base,
-    hebras: f.estado === 'prod' ? f.hebras.map(x => ({ t: normNum(x.t), p: normNum(x.p), off: !!x.off })) : [],
+    jornada: jo, horas: HORAS[jo], tipo: f.tipo, tipoMan: !!f.tipoMan, largo: Number(f.largo) || 0, modo: conMuestra(f.maq) ? f.modo : 'c', tmod: f.tipo === 'rollo' ? f.tmod : 'm', anom: f.estado === 'prod' && rAnoms(f).length > 0, conf: !!f.conf,
+    hebras: f.estado === 'prod' ? f.hebras.map(x => ({ t: normNum(x.t), p: normNum(x.p), lm: normNum(x.lm), off: !!x.off })) : [],
     calc: c ? { uh: c.uh, rh: c.rh, mh: c.mh, kh: c.kh, sobre: c.sobre, sobreMax: c.sobreMax, pct: c.pct, n: c.n, nAct: c.nAct } : null,
     std: s ? { kh: s[0], pw: s[1], uh: u ? u.uh : null, mh: u ? u.mh : null, meta: u && u.uh ? u.uh * HORAS[jo] : null } : null, sinStd: f.estado === 'prod' && !s,
     sem: sem.all, semR: sem.r, semS: sem.s, min: ex ? ex.min : mins, tarde: ex ? !!ex.tarde : mins > 60, creado: ex ? ex.creado : iso(), actualizado: iso() };
   if (ex && opName(ex.operador) !== opName(S.ses.n)) doc.corrigio = S.ses.n;
   let r; try { r = await guardar(store.set('rendimiento', f.id, JSON.parse(JSON.stringify(doc)))); } catch (e) { return toast('No se pudo guardar: ' + (e && e.message || e)); }
+  if (f.estado === 'prod' && Number(f.largo) > 0 && !tipoProd(f.maq, nomDe(f.codigo)).largo && LARGOS[f.codigo] !== Number(f.largo)) { LARGOS = { ...LARGOS, [f.codigo]: Number(f.largo) }; store.set('config', 'largos', { m: LARGOS, at: iso() }).catch(() => { }); }
   toast(r === 'ok' ? 'Reporte guardado' : 'Guardado en el celular · se enviará cuando haya señal');
   S.rok = f.maq; clearTimeout(S._rokT); S._rokT = setTimeout(() => { S.rok = null; if (S.view === 'rhoy') { S._keep = true; paint(); } }, 4500);
   S.rf = null; go('rhoy');
@@ -931,9 +954,9 @@ function jRend() {
 function rDetalle(d, j) {
   if (d.estado === 'det') return `<div class="rdet"><div class="sm"><b>Detenida:</b> ${esc(d.motivo)}${d.obs ? ' · ' + esc(d.obs) : ''}</div><div class="sm muted">${esc(opName(d.operador))} · ${hhmm(d.actualizado)}</div></div>`;
   const c = d.calc || {}, s = d.std, rollo = d.tipo === 'rollo', hs = hebrasDe(d.maq);
-  let h = `<div class="rdet"><div class="sm"><b>${esc(d.nombre || d.codigo)}</b> · código ${esc(d.codigo)}</div><div class="sm muted">${esc(opName(d.operador))} · ${hhmm(d.actualizado)} · a los ${d.min} min del turno${d.tarde ? ' (fuera de ventana)' : ''} · jornada ${hrsLabel(d.horas)} h</div>
+  let h = `<div class="rdet"><div class="sm"><b>${esc(d.nombre || d.codigo)}</b> · código ${esc(d.codigo)}</div><div class="sm muted">${esc(opName(d.operador))} · ${hhmm(d.actualizado)} · a los ${d.min} min del turno${d.tarde ? ' (fuera de ventana)' : ''} · jornada ${hrsLabel(d.horas)} h</div><div class="sm muted">Medición: ${d.modo === 's' ? 'muestra (peso × largo nominal ÷ largo de la muestra)' : d.tipo === 'rollo' ? 'rollo completo' : 'unidad completa'}${d.tipo === 'rollo' ? ' · tiempo ' + (d.tmod === 'r' ? 'del rollo completo' : 'de 1 metro') : ''}</div>${d.anom ? `<div class="sm" style="color:var(--bad)"><b>Medición fuera de lo esperado${d.conf ? ' · confirmada por el operador' : ''}.</b> Revísala.</div>` : ''}<div class="row" style="margin-top:6px"><button class="btn sec sm" data-r="jdel" data-id="${esc(d.id)}">Eliminar reporte</button></div>
   <table class="jt"><tr><th></th><th>Real</th><th>Estándar</th></tr><tr><td>${rollo ? 'Rollos/h' : 'Unidades/h'}</td><td>${fmt(rollo ? c.rh : c.uh, 1)}</td><td>${s ? fmt(s.uh, 1) : '—'}</td></tr>${rollo ? `<tr><td>Metros/h</td><td>${fmt(c.mh, 0)}</td><td>${s ? fmt(s.mh, 0) : '—'}</td></tr>` : ''}<tr><td>Kilos/h</td><td>${fmt(c.kh, 1)}</td><td>${s ? fmt(s.kh, 0) : '—'}</td></tr><tr><td>% rendimiento</td><td colspan="2">${c.pct !== null && c.pct !== undefined ? fmt(c.pct, 0) + ' %' : '—'}</td></tr><tr><td>Sobrepeso (promedio)</td><td colspan="2">${fsgn(c.sobre)} %${c.n > 1 && c.sobreMax !== null ? ` · peor hebra ${fsgn(c.sobreMax)} %` : ''}</td></tr>${s && s.meta ? `<tr><td>Meta del turno</td><td colspan="2">${fmt(s.meta, 0)} ${rollo ? 'rollos' : 'u'}</td></tr>` : ''}</table>`;
-  if (hs.length > 1) h += `<div class="sm" style="margin-top:6px"><b>Por hebra:</b> ` + d.hebras.map((x, i) => { if (x.off) return `${esc(hs[i])}: no produce`; const r = calcHebra(d.tipo, d.largo, d.base, x.t, x.p, s ? s.pw : 0); return r ? `${esc(hs[i])}: ${fmt(r.uh, 1)} ${rollo ? 'r/h' : 'u/h'}${r.sobre !== null ? ' · ' + fsgn(r.sobre) + ' %' : ''}` : esc(hs[i]) + ': —'; }).join(' · ') + '</div>';
+  if (hs.length > 1) h += `<div class="sm" style="margin-top:6px"><b>Por hebra:</b> ` + d.hebras.map((x, i) => { if (x.off) return `${esc(hs[i])}: no produce`; const leg = !d.modo && d.tipo === 'rollo' && d.base === 'm', r = calcHebra(d.tipo, d.largo, { t: x.t, p: x.p, lm: leg ? 1000 : x.lm, modo: leg ? 's' : d.modo, tmod: d.tmod }, s ? s.pw : 0); return r ? `${esc(hs[i])}: ${fmt(r.uh, 1)} ${rollo ? 'r/h' : 'u/h'}${r.sobre !== null ? ' · ' + fsgn(r.sobre) + ' %' : ''}` : esc(hs[i]) + ': —'; }).join(' · ') + '</div>';
   const hist = (j.hist[d.maq] || []).filter(x => x.estado === 'prod' && x.calc && x.calc.pct !== null && x.id !== d.id).sort((a, b) => (b.fecha + b.h).localeCompare(a.fecha + a.h)).slice(0, 7).reverse();
   if (hist.length) h += `<div class="sm" style="margin-top:8px"><b>Últimos reportes de ${d.maq}</b></div><div class="hist">${hist.map(x => `<div class="hb2 hb-${x.sem || 'n'}" title="${dmy(x.fecha)} ${x.h}"><i style="height:${Math.min(100, Math.round(x.calc.pct)) * 0.5 + 6}px"></i><b>${Math.round(x.calc.pct)}</b><span>${x.fecha.slice(8)}/${x.fecha.slice(5, 7)} ${x.h}</span></div>`).join('')}</div>`;
   return h + '</div>';
@@ -944,7 +967,7 @@ function rCfgCard() {
   <div class="muted sm" style="margin:2px 0 8px">Estándar cargado: <b>${nProd}</b> productos · fuente: <b>${e.src === 'jefe' ? 'pegado por el jefe' : 'incluido en la app'}</b>${e.v ? ' · versión ' + esc(e.v) : ''}.</div>
   ${(e.problemas || []).length ? `<details><summary class="sm"><b>${e.problemas.length} aviso${e.problemas.length > 1 ? 's' : ''} del estándar</b> (para corregir en el Excel)</summary><div class="sm" style="margin-top:6px;max-height:200px;overflow:auto">${e.problemas.map(p => esc(p)).join('<br>')}</div></details>` : ''}
   <label class="f2" for="stdtxt">Actualizar estándar: copia desde el Excel (hoja «STD Extrusión», columnas A a E con el encabezado) y pega aquí</label><textarea class="in" id="stdtxt" rows="3" placeholder="ItemCode  Maq  StdValue  SWeight1  ItemName…"></textarea><div id="stdmsg" class="sm" style="margin-top:4px"></div><button class="btn sec full" data-r="stdset" style="margin-top:6px">Actualizar estándar</button>
-  <label class="f2">Semáforo (puedes ajustarlo)</label><div class="row wrap" style="gap:8px">${[['verde', 'Verde desde (%)'], ['amarillo', 'Amarillo desde (%)'], ['sobre', 'Sobrepeso verde ±(%)'], ['sobreRojo', 'Sobrepeso rojo desde ±(%)']].map(([k, l]) => `<div style="flex:1;min-width:120px"><label class="sm muted" for="sm_${k}">${l}</label><input class="in" id="sm_${k}" inputmode="decimal" value="${RCFG[k]}"></div>`).join('')}</div><button class="btn sec full" data-r="semset" style="margin-top:8px">Guardar semáforo</button></div>`;
+  <label class="f2">Semáforo (puedes ajustarlo)</label><div class="row wrap" style="gap:8px">${[['verde', 'Verde desde (%)'], ['amarillo', 'Amarillo desde (%)'], ['sobre', 'Sobrepeso verde ±(%)'], ['sobreRojo', 'Sobrepeso rojo desde ±(%)'], ['guard', 'Pedir confirmar sobre ±(%)']].map(([k, l]) => `<div style="flex:1;min-width:120px"><label class="sm muted" for="sm_${k}">${l}</label><input class="in" id="sm_${k}" inputmode="decimal" value="${RCFG[k]}"></div>`).join('')}</div><button class="btn sec full" data-r="semset" style="margin-top:8px">Guardar semáforo</button></div>`;
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-r]'); if (!b) return; const a = b.dataset.r, v = b.dataset.v, f = S.rf;
@@ -953,10 +976,14 @@ document.addEventListener('click', async e => {
     if (a === 'est' && f) { f.estado = v; return paint(); }
     if (a === 'mot' && f) { f.motivo = v; return paint(); }
     if (a === 'esp' && f) { f.esp = !f.esp; S._rstd = true; return paint(); }
-    if (a === 'tipo' && f) { f.tipo = v; f.tipoMan = true; if (v === 'rollo' && !Number(f.largo)) f.largo = tipoProd(f.maq, nomDe(f.codigo)).largo || 0; return paint(); }
-    if (a === 'base' && f) { f.base = v; return paint(); }
+    if (a === 'tipo' && f) { f.tipo = v; f.tipoMan = true; if (!Number(f.largo) || !f.largoMan) f.largo = tipoProd(f.maq, nomDe(f.codigo)).largo || LARGOS[f.codigo] || 0; f.conf = false; return paint(); }
+    if (a === 'modo' && f) { f.modo = v; f.conf = false; return paint(); }
+    if (a === 'tmod' && f) { f.tmod = v; return paint(); }
+    if (a === 'lg' && f) { f.largo = Number(v); f.largoMan = true; f.lgAuto = false; f.conf = false; S._rstd = true; return paint(); }
+    if (a === 'conf' && f) { f.conf = !f.conf; return updR(); }
     if (a === 'off' && f) { const x = f.hebras[+b.dataset.i]; x.off = !x.off; return paint(); }
     if (a === 'save') return guardarRend();
+    if (a === 'jdel') { if (!confirm('¿Eliminar este reporte? El operador podrá volver a registrarlo.')) return; await store.del('rendimiento', b.dataset.id); if (S.jr) S.jr.docs = null; toast('Reporte eliminado'); return cargarRend(); }
     if (a === 'jh') { S.jr.h = v; S.jr.open = null; return paint(); }
     if (a === 'jopen') { const m = b.dataset.m; S.jr.open = S.jr.open === m ? null : m; paint(); if (S.jr.open && !S.jr.hist[m]) { S.jr.hist[m] = await store.query('rendimiento', [['maq', '==', m]]).catch(() => []); paint(); } return; }
     if (a === 'stdset') {
@@ -965,7 +992,7 @@ document.addEventListener('click', async e => {
       await store.set('config', 'estandar', { txt: t, v: ymd(new Date()), at: iso(), by: S.jefe ? S.jefe.name : '' }); await loadStd(true); toast('Estándar actualizado'); return paint();
     }
     if (a === 'semset') {
-      const n = {}; for (const k of ['verde', 'amarillo', 'sobre', 'sobreRojo']) { const x = toNum($('#sm_' + k).value); if (isNaN(x) || x <= 0) return toast('Revisa los valores del semáforo'); n[k] = x; }
+      const n = {}; for (const k of ['verde', 'amarillo', 'sobre', 'sobreRojo', 'guard']) { const x = toNum($('#sm_' + k).value); if (isNaN(x) || x <= 0) return toast('Revisa los valores del semáforo'); n[k] = x; }
       if (n.amarillo >= n.verde || n.sobre >= n.sobreRojo) return toast('El amarillo debe ser menor que el verde, y el sobrepeso verde menor que el rojo');
       await store.set('config', 'rend', n); RCFG = { ...SEMAFORO0, ...n }; toast('Semáforo guardado'); return paint();
     }
@@ -973,9 +1000,9 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('input', e => {
   const t = e.target, f = S.rf; if (!t.dataset || t.dataset.ri === undefined || !f) return; const k = t.dataset.ri, i = +t.dataset.i;
-  if (k === 'cod') { f.codigo = t.value.trim(); f.sug = false; const prev = f.tipo; rFix(f); $('#rcodmsg').innerHTML = rCodMsg(f); S._rstd = true; if (prev !== f.tipo && CON_ROLLOS.includes(f.maq)) return paint(); updR(); const sd = $('#rstd'); if (sd) sd.innerHTML = rStdHtml(f); }
-  else if (k === 't') { f.hebras[i].t = t.value; updR(); } else if (k === 'p') { f.hebras[i].p = t.value; updR(); }
-  else if (k === 'largo') { f.largo = t.value; S._rstd = true; updR(); } else if (k === 'obs') f.obs = t.value;
+  if (k === 'cod') { f.codigo = t.value.trim(); f.sug = false; const prev = f.tipo; rFix(f); $('#rcodmsg').innerHTML = rCodMsg(f); S._rstd = true; { const el = $('#rlargo'), need = f.tipo === 'rollo' || (conMuestra(f.maq) && f.modo === 's'); if (prev !== f.tipo || !!el !== need) { const id = document.activeElement && document.activeElement.id; paint(); if (id) { const n = $('#' + id); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch (e) { } } } return; } if (el) { el.value = f.largo || ''; const g = $('#rlgmsg'); if (g) g.textContent = f.lgAuto ? 'Tomado del nombre del producto.' : f.largo ? 'Recordado de un reporte anterior; corrígelo si cambió.' : 'El nombre del producto no trae el largo; digítalo.'; } } updR(); const sd = $('#rstd'); if (sd) sd.innerHTML = rStdHtml(f); }
+  else if (k === 't') { f.hebras[i].t = t.value; f.conf = false; updR(); } else if (k === 'p') { f.hebras[i].p = t.value; f.conf = false; updR(); } else if (k === 'lm') { f.hebras[i].lm = t.value; f.conf = false; updR(); }
+  else if (k === 'largo') { f.largo = t.value; f.largoMan = true; f.lgAuto = false; f.conf = false; S._rstd = true; updR(); } else if (k === 'obs') f.obs = t.value;
 });
 document.addEventListener('change', e => { const t = e.target; if (t.id === 'rjf' && S.jr) { S.jr.fecha = t.value; S.jr.docs = null; S.jr.open = null; paint(); cargarRend(); } });
 
