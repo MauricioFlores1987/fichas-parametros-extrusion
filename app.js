@@ -1,5 +1,6 @@
 import { HORARIOS, MOTIVOS, NAVES, MAQS, pad, ymd, dmy, addDays, horarioAt, docFecha, slotAt, slotStart, prevSlot, esAnormal, toNum, normNum, clave, parecidos, listo, completo, estadoBloque, slug, sha } from './rules.js';
 import { abrirAlmacen } from './store.js';
+import { TOURS, LESSONS } from './tutor-fichas.js';
 import { JORNADAS, HORAS, hebrasDe, CON_ROLLOS, MUESTRA_MAQS, ROLLO_SOLO, largoNom, SEMAFORO0, jornadaDe, parseEstandar, tipoProd, hrsLabel, stdUnidades, calcHebra, calcMaq, semaforo, fmt, fsgn } from './rend.js';
 import { construirLibro } from './xlsx.js';
 
@@ -240,7 +241,7 @@ function vIdent() {
   <div class="card"><label class="f2" style="margin-top:0" for="idn">Tu nombre</label><input class="in" id="idn" list="ops" autocomplete="off" placeholder="Escribe o elige" value="${esc(I.name)}"><datalist id="ops">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
   <div class="muted sm" style="margin-top:4px">Si tu nombre no aparece, escríbelo: queda agregado a la lista.</div>
   ${plantaOk() ? '' : `<label class="f2" for="idc">Código de planta</label><input class="in" id="idc" autocomplete="off" placeholder="Solo la primera vez en este celular" value="${esc(I.code)}">`}
-  <label class="f2">Turno</label><div class="seg" role="group" aria-label="Turno">${['1', '2', '3'].map(t => `<button data-a="idt" data-v="${t}" aria-pressed="${I.t === t}"><span class="dot" style="background:${turnoCol[t]}"></span>Turno ${t}</button>`).join('')}</div>
+  <label class="f2">Turno${TQ('l-turno', 'Ayuda: turno y horario')}</label><div class="seg" role="group" aria-label="Turno">${['1', '2', '3'].map(t => `<button data-a="idt" data-v="${t}" aria-pressed="${I.t === t}"><span class="dot" style="background:${turnoCol[t]}"></span>Turno ${t}</button>`).join('')}</div>
   <label class="f2">Horario</label><div class="seg" role="group" aria-label="Horario">${Object.entries(HORARIOS).map(([k, v]) => `<button data-a="idh" data-v="${k}" aria-pressed="${I.h === k}" style="font-size:12px">${v}</button>`).join('')}</div>${warnHtml()}</div>
   ${S.setupErr ? `<div class="err">${esc(S.setupErr)}</div>` : ''}<button class="btn full" id="idgo" data-a="idgo" ${identOk() ? '' : 'disabled style="opacity:.5"'}>Continuar</button></main>`;
 }
@@ -664,7 +665,7 @@ function vJefe() {
     h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + rCfgCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.5.0</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.6.0</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -748,6 +749,7 @@ async function exportar(modo) {
 }
 
 /* ====================== Reporte de rendimiento ====================== */
+const TQ = (id, l) => (window.Tutor ? window.Tutor.q(id, l) : '');
 let STD = null, RCFG = { ...SEMAFORO0 }, LARGOS = {};
 async function loadStd(force) {
   if (STD && !force) return;
@@ -860,9 +862,9 @@ function rHebraRes(f, i) {
 function rResHtml(f) {
   const c = rCalc(f), s = stdOf(f.maq, f.codigo), sem = semaforo(c, RCFG), u = s ? stdUnidades(f.tipo, Number(f.largo) || 0, s) : null, rollo = f.tipo === 'rollo';
   if (!c.nAct) return `<div class="card"><h3>Resultado de la línea</h3><div class="muted sm">Aparece aquí apenas llenes tiempo y peso.</div></div>`;
-  const an = rAnoms(f), anH = an.length ? `<div class="banner bad" role="alert">${ic('alert')}<div><b>Revisa esta medición</b>${esc(an[0])}<div style="margin-top:8px"><button class="chip" data-r="conf" aria-pressed="${!!f.conf}">Confirmo que la medición es correcta</button></div></div></div>` : '';
+  const an = rAnoms(f), anH = an.length ? `<div class="banner bad" role="alert">${ic('alert')}<div><b>Revisa esta medición${TQ('l-aviso', 'Ayuda: por qué pide confirmar')}</b>${esc(an[0])}<div style="margin-top:8px"><button class="chip" data-r="conf" aria-pressed="${!!f.conf}">Confirmo que la medición es correcta</button></div></div></div>` : '';
   const msg = !s ? 'Sin estándar: se registra pero no se evalúa.' : sem.all === 'v' ? (c.pct !== null && c.pct > 130 ? `Rendimiento ${Math.round(c.pct)} %: muy sobre el estándar. Confirma el tiempo, el código del producto y el número de hebras.` : 'Línea dentro del estándar.') : [c.pct !== null && sem.r !== 'v' ? `Rendimiento ${sem.r === 'r' ? 'bajo' : 'algo bajo'} el estándar (${Math.round(c.pct)} %).` : '', c.sobre !== null && sem.s !== 'v' ? (c.sobre > 0 ? `Sobrepeso de ${fsgn(c.sobre)} %: producto más pesado que el estándar.` : `Peso bajo el estándar (${fsgn(c.sobre)} %).`) : ''].filter(Boolean).join(' ');
-  return `<div class="card res res-${sem.all || 'n'}"><div class="row sp"><h3>Resultado de la línea</h3>${s ? pill(semCls(sem.all), semTxt(sem.all)) : pill('dash', 'Sin estándar')}</div>
+  return `<div class="card res res-${sem.all || 'n'}"><div class="row sp"><h3>Resultado de la línea${TQ('l-semaforo', 'Ayuda: leer el semáforo')}</h3>${s ? pill(semCls(sem.all), semTxt(sem.all)) : pill('dash', 'Sin estándar')}</div>
   <div class="resgrid">${gauge(c.pct, sem.all || 'n')}<div class="resnum"><div><span>${rollo ? 'Rollos/h' : 'Unidades/h'}</span><b>${fmt(rollo ? c.rh : c.uh, 1)}</b>${u && u.uh ? `<small>est. ${fmt(u.uh, 1)}</small>` : ''}</div><div><span>Kilos/h</span><b>${fmt(c.kh, 1)}</b>${s ? `<small>est. ${fmt(s[0], 0)}</small>` : ''}</div>${rollo ? `<div><span>Metros/h</span><b>${fmt(c.mh, 0)}</b>${u ? `<small>est. ${fmt(u.mh, 0)}</small>` : ''}</div>` : ''}<div><span>Sobrepeso</span><b>${fsgn(c.sobre)} %</b>${c.n > 1 && c.sobreMax !== null ? `<small>peor hebra ${fsgn(c.sobreMax)} %</small>` : ''}</div></div></div>
   ${anH}<div class="sm" style="margin-top:8px">${esc(msg)}</div>${c.falta ? `<div class="sm muted">Faltan datos de ${c.falta} hebra${c.falta > 1 ? 's' : ''} (o márcalas «No produce»).</div>` : ''}</div>`;
 }
@@ -878,7 +880,7 @@ function vRreg() {
   h += `<div id="rstd">${rStdHtml(f)}</div>`;
   const cr = CON_ROLLOS.includes(f.maq), cm = conMuestra(f.maq), sol = ROLLO_SOLO.includes(f.maq), muestra = cm && f.modo === 's', needL = rollo || muestra;
   if (cr || cm || sol) {
-    h += `<div class="card"><h3>Cómo mediste</h3>`;
+    h += `<div class="card"><h3>Cómo mediste${TQ('l-muestra', 'Ayuda: medir por muestra')}</h3>`;
     if (cr) h += `<label class="f2" style="margin-top:4px">Tipo de producto</label><div class="seg" role="group"><button data-r="tipo" data-v="rollo" ${ro} aria-pressed="${rollo}">Rollo</button><button data-r="tipo" data-v="tira" ${ro} aria-pressed="${!rollo}">Tira / tubo</button></div>`;
     if (cm) h += `<label class="f2">Peso medido con</label><div class="seg" role="group"><button data-r="modo" data-v="c" ${ro} aria-pressed="${f.modo === 'c'}">${rollo ? 'Rollo completo' : 'Unidad completa'}</button><button data-r="modo" data-v="s" ${ro} aria-pressed="${f.modo === 's'}">Muestra</button></div>${muestra ? '<div class="sm muted" style="margin-top:4px">Pesa un trozo y mide su largo real. Peso real = peso de la muestra × largo nominal ÷ largo de la muestra.</div>' : ''}`;
     if (rollo) h += `<label class="f2">Tiempo medido</label><div class="seg" role="group"><button data-r="tmod" data-v="m" ${ro} aria-pressed="${f.tmod === 'm'}">De 1 metro</button><button data-r="tmod" data-v="r" ${ro} aria-pressed="${f.tmod === 'r'}">Del rollo completo</button></div>`;
@@ -1020,6 +1022,7 @@ function paint() {
   if (S._keep) a.classList.remove('enter'); a.innerHTML = html(); Object.keys(keep).forEach(i => { const e = $('#' + i); if (e && !e.value) e.value = keep[i]; });
   const nav = $('#nav'), show = ['hoy', 'reg', 'rhoy', 'rreg', 'cons', 'jefe'].includes(S.view) && !(['hoy', 'reg', 'rhoy', 'rreg'].includes(S.view) && !S.ses); nav.hidden = !show; $('#navin').innerHTML = navHtml();
   if (S._keep) { scrollTo(0, sx); S._keep = false; }
+  if (window.Tutor) Tutor.refresh();
 }
 function go(v) { if (v === 'hoy' || v === 'rhoy') S.after = v; S.view = v; S.setupErr = ''; if (v !== 'reg') S.form = null; if (v !== 'rreg') S.rf = null; if (v === 'hoy') ensureHoy(); if (v === 'rhoy') ensureRend(); paint(); { const ap = $('#app'); ap.classList.remove('enter'); void ap.offsetWidth; ap.classList.add('enter'); clearTimeout(S._entT); S._entT = setTimeout(() => ap.classList.remove('enter'), 900); } scrollTo(0, 0); if (v === 'jefe' && S.jefe) cargarJ(); if (v === 'cons') loadOps(); }
 async function ensureHoy() {
@@ -1249,6 +1252,7 @@ addEventListener('online', paint); addEventListener('offline', paint);
     if (!CFG) S.view = (store.mode === 'demo' || location.hash === '#setup') ? 'setup' : 'nocfg'; else { S.view = new URLSearchParams(location.search).get('v') || 'hoy'; await loadOps(); }
     if (S.view === 'hoy') await ensureHoy(); if (S.view === 'rhoy' || S.view === 'rreg') { S.after = 'rhoy'; S.view = 'rhoy'; await ensureRend(); }
   } catch (e) { console.error(e); $('#app').innerHTML = `<main><div class="err">No se pudo iniciar la app: ${esc(e.message)}</div></main>`; return; }
+  if (window.Tutor) Tutor.init({ app: 'fichas', tours: TOURS, lessons: LESSONS, intro: 't-fichas', isJefe: () => !!S.jefe, visible: () => ['hoy', 'rhoy', 'cons', 'jefe'].includes(S.view) && (!!S.ses || ['cons', 'jefe'].includes(S.view)), fabBottom: () => 74, ready: () => !!S.ses && S.view === 'hoy', goto: v => { if (v === 'jefe' && !S.jefe) return; go(v); } });
   paint();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
