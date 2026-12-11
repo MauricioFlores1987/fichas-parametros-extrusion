@@ -32,7 +32,7 @@
 
   /* ---- capa y utilidades ---- */
   function ensureLayer() { if (layer) return layer; layer = document.createElement('div'); layer.className = 'tu-layer'; layer.hidden = true; document.body.appendChild(layer); return layer; }
-  function closeAll(focus) { if (layer) { layer.hidden = true; layer.innerHTML = ''; layer.className = 'tu-layer'; } cur = null; document.documentElement.classList.remove('tu-lock'); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); document.removeEventListener('keydown', onKey, true); if (focus !== false && lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) { } } refresh(); }
+  function closeAll(focus) { if (layer) { layer.hidden = true; layer.innerHTML = ''; layer.className = 'tu-layer'; } cur = null; document.documentElement.classList.remove('tu-lock'); window.removeEventListener('resize', place); stopLoop(); document.removeEventListener('keydown', onKey, true); if (focus !== false && lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) { } } refresh(); }
   function onKey(e) { if (!cur) return; if (e.key === 'Escape') { e.preventDefault(); closeAll(); } else if (cur.type === 'tour') { if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); step(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } } }
   function tab(el) { if (!el) return; var f = el.querySelector('button,[href],[tabindex]'); if (f) f.focus(); }
 
@@ -55,39 +55,63 @@
     var L = ensureLayer(); L.className = 'tu-layer tu-lessonw'; L.hidden = false;
     var i = 0, steps = x.steps || [];
     L.innerHTML = '<div class="tu-dim" data-tu-close></div><section class="tu-card tu-lesson" role="dialog" aria-modal="true" aria-label="' + esc(x.t) + '"><header><span class="tu-tag">Lección de 1 punto' + (x.min ? ' · ' + esc(x.min) : '') + '</span><button class="tu-x" data-tu-close aria-label="Cerrar">' + ic('x') + '</button></header><h3>' + esc(x.t) + '</h3>' + scene(x.scene)
-      + '<ol class="tu-steps">' + steps.map(function (s, n) { return '<li style="--i:' + n + '"><span>' + (n + 1) + '</span><p>' + s + '</p></li>'; }).join('') + '</ol>' + (x.tip ? '<div class="tu-tip">' + ic('q') + '<p>' + x.tip + '</p></div>' : '')
+      + (x.blocks ? '<div class="tu-blocks">' + x.blocks.map(function (b, n) { return '<div style="--i:' + n + '"><b>' + esc(b[0]) + '</b><p>' + b[1] + '</p></div>'; }).join('') + '</div>' : '<ol class="tu-steps">' + steps.map(function (s, n) { return '<li style="--i:' + n + '"><span>' + (n + 1) + '</span><p>' + s + '</p></li>'; }).join('') + '</ol>') + dynBox(x) + (x.tip ? '<div class="tu-tip">' + ic('q') + '<p>' + x.tip + '</p></div>' : '')
       + '<footer><button class="tu-btn" data-tu-done="' + esc(x.id) + '">Entendido</button></footer></section>';
     cur = { type: 'lesson', id: id }; document.addEventListener('keydown', onKey, true); document.documentElement.classList.add('tu-lock'); tab(qs('.tu-btn', L));
   }
+
+  function dynBox(x) { if (!x.dyn) return ''; var h = ''; try { h = x.dyn(); } catch (e) { h = ''; } return h ? '<div class="tu-dyn"><b>Con los datos de hoy</b><p>' + h + '</p></div>' : ''; }
 
   /* ---- recorrido con foco ---- */
   function tour(id) {
     var t = (C.tours || []).filter(function (x) { return x.id === id; })[0]; if (!t) return; if (!cur) lastFocus = document.activeElement;
     var L = ensureLayer(); L.className = 'tu-layer tu-tourw'; L.hidden = false; cur = { type: 'tour', id: id, t: t, i: -1 };
     L.innerHTML = '<div class="tu-hole" hidden></div><section class="tu-tip2 tu-card" role="dialog" aria-modal="true"></section>';
-    document.addEventListener('keydown', onKey, true); window.addEventListener('resize', place); window.addEventListener('scroll', place, true); document.documentElement.classList.add('tu-lock'); step(1);
+    document.addEventListener('keydown', onKey, true); window.addEventListener('resize', place); document.documentElement.classList.add('tu-lock'); step(1);
   }
   function step(d) {
     if (!cur || cur.type !== 'tour') return; var n = cur.i + d, S = cur.t.steps;
     if (n >= S.length) { mark(cur.t.id); toastDone(); return closeAll(); } if (n < 0) n = 0; cur.i = n; var s = S[n];
-    var go = function () { render(); }; if (s.go && C.goto) { try { C.goto(s.go); } catch (e) { } setTimeout(go, 380); } else go();
+    var go = function () { try { if (s.pre) s.pre(); } catch (e) { } render(); }; if (s.go && C.goto) { var rr; try { rr = C.goto(s.go); } catch (e) { } Promise.resolve(rr).then(function () { setTimeout(go, 380); }, function () { setTimeout(go, 380); }); } else go();
   }
   function render() {
-    if (!cur || cur.type !== 'tour') return; var s = cur.t.steps[cur.i], S = cur.t.steps, L = layer, box = qs('.tu-tip2', L), el = s.sel ? qs(s.sel) : null;
-    if (el && el.getClientRects && !el.getClientRects().length) el = null; if (el) { var r0 = el.getBoundingClientRect(); if (r0.top < 70 || r0.bottom > innerHeight - 90) el.scrollIntoView({ block: 'center', behavior: reduce() ? 'auto' : 'smooth' }); }
+    if (!cur || cur.type !== 'tour') return; var s = cur.t.steps[cur.i], S = cur.t.steps, L = layer, box = qs('.tu-tip2', L), el = s.sel ? (typeof s.sel === 'function' ? s.sel() : qs(s.sel)) : null;
+    if (el && el.getClientRects && !el.getClientRects().length) el = null; if (el) reveal(el);
     cur.el = el; var last = cur.i === S.length - 1;
-    box.innerHTML = '<div class="tu-top"><span class="tu-tag">' + esc(cur.t.t) + '</span><button class="tu-x" data-tu-close aria-label="Salir del recorrido">' + ic('x') + '</button></div><h3>' + esc(s.t) + '</h3><p>' + s.x + '</p>'
-      + '<div class="tu-nav"><div class="tu-dots" aria-label="Paso ' + (cur.i + 1) + ' de ' + S.length + '">' + S.map(function (_, i) { return '<i class="' + (i === cur.i ? 'on' : i < cur.i ? 'past' : '') + '"></i>'; }).join('') + '</div><div class="tu-btns">' + (cur.i ? '<button class="tu-btn sec" data-tu-prev>Atrás</button>' : '') + '<button class="tu-btn" data-tu-next>' + (last ? 'Terminar' : 'Siguiente') + '</button></div></div>';
-    box.classList.remove('tu-in'); void box.offsetWidth; box.classList.add('tu-in'); setTimeout(place, el ? (reduce() ? 0 : 260) : 0); place(); tab(qs('[data-tu-next]', box));
+    box.innerHTML = '<div class="tu-top"><span class="tu-tag">' + esc(cur.t.t) + '</span><button class="tu-x" data-tu-close aria-label="Salir del recorrido">' + ic('x') + '</button></div><h3>' + esc(s.t) + '</h3><p>' + s.x + '</p>' + dynBox(s)
+      + '<div class="tu-nav"><div class="tu-dots" aria-label="Paso ' + (cur.i + 1) + ' de ' + S.length + '">' + (S.length > 9 ? '<span class="tu-cnt">' + (cur.i + 1) + ' / ' + S.length + '</span><span class="tu-bar"><i style="width:' + Math.round((cur.i + 1) / S.length * 100) + '%"></i></span>' : S.map(function (_, i) { return '<i class="' + (i === cur.i ? 'on' : i < cur.i ? 'past' : '') + '"></i>'; }).join('')) + '</div><div class="tu-btns">' + (cur.i ? '<button class="tu-btn sec" data-tu-prev>Atrás</button>' : '') + '<button class="tu-btn" data-tu-next>' + (last ? 'Terminar' : 'Siguiente') + '</button></div></div>';
+    box.classList.remove('tu-in'); void box.offsetWidth; box.classList.add('tu-in'); cur.glide = reduce() ? 0 : 1; place(true); startLoop(); tab(qs('[data-tu-next]', box));
   }
-  function place() {
+  /* Lleva el elemento a la vista de una vez (incluye el desplazamiento lateral de las pestañas) para que el foco no tenga que perseguirlo. */
+  function reveal(el) {
+    var H = innerHeight, r = el.getBoundingClientRect(), tall = r.height > H * 0.5;
+    try { var ti = 120; try { if (C && C.topInset) ti = C.topInset() || 120; } catch (e) { } el.style.scrollMarginTop = ti + 'px'; el.style.scrollMarginBottom = '170px'; el.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'center', behavior: 'auto' }); } catch (e) { el.scrollIntoView(); }
+  }
+  var raf = 0;
+  function startLoop() { if (raf) return; var f = function () { raf = 0; if (!cur || cur.type !== 'tour') return; place(); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); }
+  function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  function place(force) {
     if (!cur || cur.type !== 'tour') return; var hole = qs('.tu-hole', layer), box = qs('.tu-tip2', layer), el = cur.el, W = innerWidth, H = innerHeight, M = 12;
-    if (!el || !document.contains(el)) { hole.hidden = true; layer.classList.add('tu-center'); box.style.cssText = ''; return; }
+    if (!el || !document.contains(el)) { hole.hidden = true; layer.classList.add('tu-center'); box.style.cssText = ''; cur.d = null; cur.bx = null; return; }
     layer.classList.remove('tu-center'); var r = el.getBoundingClientRect(), p = 6; hole.hidden = false;
-    hole.style.cssText = 'left:' + (r.left - p) + 'px;top:' + (r.top - p) + 'px;width:' + (r.width + p * 2) + 'px;height:' + (r.height + p * 2) + 'px';
-    var bw = Math.min(380, W - M * 2); box.style.width = bw + 'px'; var bh = box.offsetHeight, below = H - r.bottom - p, above = r.top - p, top;
-    if (below >= bh + 14 || below >= above) top = r.bottom + p + 12; else top = r.top - p - bh - 12; top = Math.max(M, Math.min(top, H - bh - M));
-    var left = Math.max(M, Math.min(r.left + r.width / 2 - bw / 2, W - bw - M)); box.style.left = left + 'px'; box.style.top = top + 'px';
+    var tgt = { l: r.left - p, t: r.top - p, w: r.width + p * 2, h: r.height + p * 2 };
+    /* recorta al área visible para que un gráfico alto no se salga de la pantalla */
+    var ti = 4; try { if (C && C.topInset) ti = Math.max(4, C.topInset() - 8); } catch (e) { } var t2 = Math.max(tgt.t, ti), b2 = Math.min(tgt.t + tgt.h, H - 4); tgt.t = t2; tgt.h = Math.max(24, b2 - t2);
+    var l2 = Math.max(tgt.l, 4), r2 = Math.min(tgt.l + tgt.w, W - 4); tgt.l = l2; tgt.w = Math.max(24, r2 - l2);
+    var d = cur.d;
+    if (!d || cur.glide === 0) { d = cur.d = { l: tgt.l, t: tgt.t, w: tgt.w, h: tgt.h }; cur.glide = 0; }
+    else if (cur.glide) { /* deslizamiento suave entre pasos: se acerca al destino con amortiguación; en cuanto llega, sigue al elemento sin retraso */
+      var k = 0.28, near = true; ['l', 't', 'w', 'h'].forEach(function (q) { d[q] += (tgt[q] - d[q]) * k; if (Math.abs(tgt[q] - d[q]) > 0.6) near = false; });
+      if (near) { cur.glide = 0; d.l = tgt.l; d.t = tgt.t; d.w = tgt.w; d.h = tgt.h; }
+    }
+    hole.style.transform = 'translate3d(' + d.l + 'px,' + d.t + 'px,0)'; hole.style.width = d.w + 'px'; hole.style.height = d.h + 'px';
+    var bw = Math.min(380, W - M * 2); box.style.width = bw + 'px'; var bh = box.offsetHeight, below = H - (tgt.t + tgt.h), above = tgt.t, top;
+    if (below >= bh + 14) top = tgt.t + tgt.h + 12; else if (above >= bh + 14) top = tgt.t - bh - 12; else top = H - bh - M;
+    top = Math.max(M, Math.min(top, H - bh - M));
+    var left = Math.max(M, Math.min(tgt.l + tgt.w / 2 - bw / 2, W - bw - M));
+    if (!cur.bx || cur.glide === 0 && force) { cur.bx = { l: left, t: top }; }
+    var bx = cur.bx, kk = cur.glide ? 0.28 : 1; bx.l += (left - bx.l) * kk; bx.t += (top - bx.t) * kk; if (Math.abs(left - bx.l) < .6 && Math.abs(top - bx.t) < .6) { bx.l = left; bx.t = top; }
+    box.style.left = bx.l + 'px'; box.style.top = bx.t + 'px';
   }
   function toastDone() { var t = document.createElement('div'); t.className = 'tu-toast'; t.innerHTML = '<span>' + ic('check') + '</span><b>¡Listo! Recorrido completado</b>'; document.body.appendChild(t); setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 400); }, 2200); }
 
