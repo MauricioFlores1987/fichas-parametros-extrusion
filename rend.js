@@ -69,9 +69,10 @@ export function calcHebra(tipo, largo, o, pesoStd) {
   o = o || {}; const T = toNum(o.t), P = toNum(o.p), mu = o.modo === 's', Lm = toNum(o.lm); if (!(T > 0) || !(P > 0)) return null; if (mu && !(Lm > 0)) return null;
   let q;
   if (tipo === 'rollo') { if (!(largo > 0)) return null; const gm = mu ? P * 1000 / Lm : P / largo; let mh, rh; if (o.tmod === 'r') { rh = 3600 / T; mh = rh * largo; } else { mh = 3600 / T; rh = mh / largo; } q = { mh, rh, uh: rh, kh: mh * gm / 1000, peso: gm, pesoU: gm * largo }; }
-  else { if (mu && !(largo > 0)) return null; const pu = mu ? P * largo * 1000 / Lm : P, uh = 3600 / T; q = { uh, kh: uh * pu / 1000, peso: pu, pesoU: pu }; }
+  else { if (mu && !(largo > 0)) return null; const pu = mu ? P * largo * 1000 / Lm : P, teq = mu ? T * largo * 1000 / Lm : T, uh = 3600 / teq; q = { uh, kh: uh * pu / 1000, peso: pu, pesoU: pu, teq }; }
   q.sobre = pesoStd > 0 ? (q.peso / pesoStd - 1) * 100 : null; return q;
 }
+// Eficiencia (pct) = u/h reales ÷ u/h estándar (rollos: r/h). El peso solo interviene en el sobrepeso y en kg/h (informativo).
 // Máquina completa: suma de hebras activas (u/h, k/h, m/h); sobrepeso = promedio de las hebras (criterio de la planilla).
 export function calcMaq({ maq, tipo, largo, modo, tmod, hebras, std }) {
   const hs = hebrasDe(maq), act = []; let falta = 0;
@@ -80,7 +81,7 @@ export function calcMaq({ maq, tipo, largo, modo, tmod, hebras, std }) {
   const kh = sum('kh'), n = hs.length;
   return { nAct: act.length, falta, ok: falta === 0 && act.length > 0, uh: sum('uh'), kh, mh: tipo === 'rollo' ? sum('mh') : null, rh: tipo === 'rollo' ? sum('rh') : null,
     sobre: so.length ? so.reduce((a, b) => a + b, 0) / so.length : null, sobreMax: so.length ? so.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : a, 0) : null,
-    pct: std && std[0] > 0 && act.length ? kh / std[0] * 100 : null, n };
+    pct: (() => { if (!(std && std[0] > 0 && std[1] > 0 && act.length)) return null; const su = tipo === 'rollo' ? (largo > 0 ? std[0] * 1000 / std[1] / largo : 0) : std[0] * 1000 / std[1]; return su > 0 ? sum('uh') / su * 100 : null; })(), n };
 }
 // Semáforo: verde / amarillo / rojo para rendimiento y sobrepeso; 'g' si no hay dato.
 export function semaforo(c, cfg = SEMAFORO0) {
