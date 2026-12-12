@@ -44,7 +44,20 @@ export function parseEstandar(txt) {
     }
     m[cod] = [kh, pw]; if (es50) Object.defineProperty(m[cod], 's50', { value: true, enumerable: false });
   });
+  // Un mismo código debe pesar lo mismo en todas las máquinas
+  const pesos = {}; Object.entries(std).forEach(([mq, m]) => Object.entries(m).forEach(([cd, v]) => { (pesos[cd] = pesos[cd] || {})[v[1]] = (pesos[cd][v[1]] || []).concat(mq); }));
+  Object.entries(pesos).forEach(([cd, o]) => { const ks = Object.keys(o); if (ks.length > 1) problemas.push(`Código ${cd}: el peso estándar es distinto según la máquina (${ks.map(k => k + ' g en ' + o[k].join('/')).join('; ')})`); });
   return { std, nom, problemas, filas };
+}
+// Compara un estándar nuevo con el actual: qué se agrega, qué cambia (kg/h o peso) y qué deja de existir.
+export function diffEstandar(ant, nue) {
+  const out = { nuevos: 0, quitados: 0, kh: [], pw: [], grandes: [] }; ant = ant || {}; nue = nue || {};
+  Object.keys(nue).forEach(mq => Object.keys(nue[mq]).forEach(cd => { const b = nue[mq][cd], a = ant[mq] && ant[mq][cd];
+    if (!a) { out.nuevos++; return; }
+    if (a[0] !== b[0]) out.kh.push(`${mq} · ${cd}: ${a[0]} → ${b[0]} kg/h`);
+    if (a[1] !== b[1]) { out.pw.push(`${mq} · ${cd}: ${a[1]} → ${b[1]} g`); if (Math.abs(b[1] / a[1] - 1) > 0.25) out.grandes.push(`${mq} · ${cd}: peso ${a[1]} → ${b[1]} g`); } }));
+  Object.keys(ant).forEach(mq => Object.keys(ant[mq]).forEach(cd => { if (!(nue[mq] && nue[mq][cd])) out.quitados++; }));
+  return out;
 }
 // Tipo de producto: 'tubo' (u/h), 'tira' (u/h) o 'rollo' (r/h y m/h; el peso estándar es por metro). Solo E100 y E150 hacen rollos.
 export function tipoProd(maq, nombre) {

@@ -1,7 +1,7 @@
 import { HORARIOS, MOTIVOS, NAVES, MAQS, pad, ymd, dmy, addDays, horarioAt, docFecha, slotAt, slotStart, prevSlot, esAnormal, toNum, normNum, clave, parecidos, listo, completo, estadoBloque, slug, sha } from './rules.js';
 import { abrirAlmacen } from './store.js';
 import { TOURS, LESSONS } from './tutor-fichas.js';
-import { JORNADAS, HORAS, hebrasDe, CON_ROLLOS, MUESTRA_MAQS, ROLLO_SOLO, largoNom, SEMAFORO0, jornadaDe, parseEstandar, tipoProd, hrsLabel, stdUnidades, calcHebra, calcMaq, semaforo, fmt, fsgn } from './rend.js';
+import { JORNADAS, HORAS, hebrasDe, CON_ROLLOS, MUESTRA_MAQS, ROLLO_SOLO, largoNom, SEMAFORO0, jornadaDe, parseEstandar, diffEstandar, tipoProd, hrsLabel, stdUnidades, calcHebra, calcMaq, semaforo, fmt, fsgn } from './rend.js';
 import { construirLibro } from './xlsx.js';
 
 const KPI_URL = 'https://mauricioflores1987.github.io/kpi-extrusion-turno3/';
@@ -668,7 +668,7 @@ function vJefe() {
     h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + rCfgCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.7.1</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.7.2</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original${TQ('j-excel', 'Ayuda: exportar')}</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -894,18 +894,23 @@ function vRreg() {
   hs.forEach((nm, i) => { const x = f.hebras[i];
     h += `<div class="card hb" id="hb_${i}"><div class="row sp"><h3>${hs.length > 1 ? 'Hebra ' + esc(nm) : 'Medición'}</h3>${hs.length > 1 ? `<button class="chip" data-r="off" data-i="${i}" ${ro} aria-pressed="${!!x.off}">No produce</button>` : ''}</div>`;
     if (!x.off) { const ex0 = stdOf(f.maq, f.codigo), pw = ex0 ? ex0[1] : 0, L = Number(f.largo) || 0;
-      const esp = !pw ? '' : rollo ? (muestra ? `Esperado ≈ ${fmt(pw, 0)} g por cada metro de la muestra` : `Esperado ≈ ${fmt(pw * L, 0)} g el rollo completo (${fmt(pw, 0)} g/m × ${L || '?'} m)`) : (muestra ? `Esperado ≈ ${fmt(pw / (L || 1) / 1000 * 1000, 0)} g por cada metro de la muestra` : `Esperado ≈ ${fmt(pw, 0)} g por unidad`);
+      const esp = rEsp(f);
       h += `<div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1"><label class="f2" style="margin-top:6px" for="rt_${i}">${rollo ? (f.tmod === 'r' ? 'Tiempo del rollo (s)' : 'Tiempo de 1 metro (s)') : muestra ? 'Tiempo de la muestra (s)' : 'Tiempo por unidad (s)'}</label><input class="in rin" id="rt_${i}" data-ri="t" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.t)}" placeholder="s"></div>
       <div style="flex:1"><label class="f2" style="margin-top:6px" for="rp_${i}">${muestra ? 'Peso de la muestra (g)' : rollo ? 'Peso del rollo (g)' : 'Peso real (g)'}</label><input class="in rin" id="rp_${i}" data-ri="p" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.p)}" placeholder="g"></div></div>
       ${muestra ? `<label class="f2" style="margin-top:8px" for="rl_${i}">Largo de la muestra (mm)</label><input class="in rin" id="rl_${i}" data-ri="lm" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.lm)}" placeholder="mm">` : ''}
-      ${esp ? `<div class="hint">${esc(esp)}</div>` : ''}`; }
+      <div class="hint" data-esp ${esp ? '' : 'hidden'}>${esc(esp)}</div>`; }
     h += `<div class="hres" id="hr_${i}">${rHebraRes(f, i)}</div></div>`; });
   h += `<div id="rres">${rResHtml(f)}</div><div class="card"><label class="f2" style="margin-top:0" for="robs">Observaciones</label><textarea class="in" id="robs" data-ri="obs" ${ro} placeholder="Opcional">${esc(f.obs)}</textarea></div>`;
   const c = rCalc(f); h += `<div class="sticky"><div class="card row sp savebar"><span id="rtot"><b>${c.nAct}</b> de ${c.n} hebras</span><button class="btn" id="rsave" data-r="save" ${ro} ${rOk(f) ? '' : 'disabled style="opacity:.5"'}>Guardar reporte</button></div></div></main>`;
   return h;
 }
+function rEsp(f) {
+  const ex0 = stdOf(f.maq, f.codigo), pw = ex0 ? ex0[1] : 0, L = Number(f.largo) || 0, rollo = f.tipo === 'rollo', muestra = conMuestra(f.maq) && f.modo === 's';
+  return !pw ? '' : rollo ? (muestra ? `Esperado ≈ ${fmt(pw, 0)} g por cada metro de la muestra` : `Esperado ≈ ${fmt(pw * L, 0)} g el rollo completo (${fmt(pw, 0)} g/m × ${L || '?'} m)`) : (muestra ? `Esperado ≈ ${fmt(pw / (L || 1) / 1000 * 1000, 0)} g por cada metro de la muestra` : `Esperado ≈ ${fmt(pw, 0)} g por unidad`);
+}
 function updR() {
   const f = S.rf; if (!f || S.view !== 'rreg' || f.estado !== 'prod') return; const c = rCalc(f);
+  { const t = rEsp(f); document.querySelectorAll('[data-esp]').forEach(e => { e.textContent = t; e.hidden = !t; }); }
   hebrasDe(f.maq).forEach((_, i) => { const e = $('#hr_' + i); if (e) e.innerHTML = rHebraRes(f, i); });
   const r = $('#rres'); if (r) { const old = r.querySelector('.gf'), from = old ? old.style.strokeDashoffset : RING.toFixed(1); r.innerHTML = rResHtml(f); const nw = r.querySelector('.gf'); if (nw) { const to = nw.style.strokeDashoffset; nw.style.strokeDashoffset = from; void nw.getBoundingClientRect(); nw.style.strokeDashoffset = to; } } const sd = $('#rstd'); if (sd && S._rstd) sd.innerHTML = rStdHtml(f); S._rstd = false;
   const t = $('#rtot'); if (t) t.innerHTML = `<b>${c.nAct}</b> de ${c.n} hebras`; const b = $('#rsave'); if (b) { b.disabled = !rOk(f); b.style.opacity = rOk(f) ? 1 : .5; }
@@ -971,7 +976,7 @@ function rCfgCard() {
   return `<div class="card"><h3>Reporte de rendimiento · estándar y semáforo</h3>
   <div class="muted sm" style="margin:2px 0 8px">Estándar cargado: <b>${nProd}</b> productos · fuente: <b>${e.src === 'jefe' ? 'pegado por el jefe' : 'incluido en la app'}</b>${e.v ? ' · versión ' + esc(e.v) : ''}.</div>
   ${(e.problemas || []).length ? `<details><summary class="sm"><b>${e.problemas.length} aviso${e.problemas.length > 1 ? 's' : ''} del estándar</b> (para corregir en el Excel)</summary><div class="sm" style="margin-top:6px;max-height:200px;overflow:auto">${e.problemas.map(p => esc(p)).join('<br>')}</div></details>` : ''}
-  <label class="f2" for="stdtxt">Actualizar estándar: copia desde el Excel (hoja «STD Extrusión», columnas A a E con el encabezado) y pega aquí</label><textarea class="in" id="stdtxt" rows="3" placeholder="ItemCode  Maq  StdValue  SWeight1  ItemName…"></textarea><div id="stdmsg" class="sm" style="margin-top:4px"></div><button class="btn sec full" data-r="stdset" style="margin-top:6px">Actualizar estándar</button>
+  <label class="f2" for="stdtxt">Actualizar estándar: copia desde el Excel (hoja «STD Extrusión», columnas A a E con el encabezado) y pega aquí</label><textarea class="in" id="stdtxt" rows="3" placeholder="ItemCode  Maq  StdValue  SWeight1  ItemName…"></textarea><div id="stdmsg" class="sm" style="margin-top:4px"></div><button class="btn sec full" data-r="stdset" style="margin-top:6px">Revisar estándar antes de aplicar</button>
   <label class="f2">Semáforo (puedes ajustarlo)</label><div class="row wrap" style="gap:8px">${[['verde', 'Verde desde (%)'], ['amarillo', 'Amarillo desde (%)'], ['sobre', 'Sobrepeso verde ±(%)'], ['sobreRojo', 'Sobrepeso rojo desde ±(%)'], ['guard', 'Pedir confirmar sobre ±(%)']].map(([k, l]) => `<div style="flex:1;min-width:120px"><label class="sm muted" for="sm_${k}">${l}</label><input class="in" id="sm_${k}" inputmode="decimal" value="${RCFG[k]}"></div>`).join('')}</div><button class="btn sec full" data-r="semset" style="margin-top:8px">Guardar semáforo</button></div>`;
 }
 document.addEventListener('click', async e => {
@@ -994,7 +999,16 @@ document.addEventListener('click', async e => {
     if (a === 'stdset') {
       const t = $('#stdtxt').value, r = parseEstandar(t), say = x => { const el = $('#stdmsg'); if (el) el.innerHTML = x; };
       if (!r.filas || !Object.keys(r.std).length) return say(pill('bad', 'No se entendió', 'alert') + ' Copia las columnas A a E con el encabezado (ItemCode, Maq, StdValue, SWeight1, ItemName).');
-      await store.set('config', 'estandar', { txt: t, v: ymd(new Date()), at: iso(), by: S.jefe ? S.jefe.name : '' }); await loadStd(true); toast('Estándar actualizado'); return paint();
+      const d = diffEstandar(STD && STD.std, r.std), nP = new Set(Object.values(r.std).flatMap(m => Object.keys(m))).size, li = a => a.slice(0, 8).map(esc).join('<br>') + (a.length > 8 ? `<br>… y ${a.length - 8} más` : '');
+      S._stdTxt = t;
+      return say(`<div class="card" style="margin:6px 0"><b>Vista previa (aún no se aplica)</b><div class="sm" style="margin-top:6px">${nP} productos · ${d.nuevos} nuevos · ${d.kh.length} con kg/h distinto · ${d.pw.length} con peso distinto · ${d.quitados} que ya no estarían.</div>
+      ${d.grandes.length ? `<div class="banner bad" style="margin-top:6px"><div><b>Revisar: peso cambia más de 25 %</b><div class="sm">${li(d.grandes)}</div></div></div>` : ''}
+      ${r.problemas.length ? `<details style="margin-top:6px"><summary class="sm"><b>${r.problemas.length} aviso${r.problemas.length > 1 ? 's' : ''}</b> (filas ignoradas o dudosas)</summary><div class="sm" style="max-height:160px;overflow:auto">${li(r.problemas.slice(0, 200))}</div></details>` : ''}
+      ${d.kh.length ? `<details style="margin-top:6px"><summary class="sm">kg/h que cambian</summary><div class="sm">${li(d.kh)}</div></details>` : ''}
+      <button class="btn full" data-r="stdok" style="margin-top:8px">Aplicar este estándar</button></div>`);
+    }
+    if (a === 'stdok') {
+      const t = S._stdTxt; if (!t) return; await store.set('config', 'estandar', { txt: t, v: ymd(new Date()), at: iso(), by: S.jefe ? S.jefe.name : '' }); await loadStd(true); S._stdTxt = null; toast('Estándar actualizado'); return paint();
     }
     if (a === 'semset') {
       const n = {}; for (const k of ['verde', 'amarillo', 'sobre', 'sobreRojo', 'guard']) { const x = toNum($('#sm_' + k).value); if (isNaN(x) || x <= 0) return toast('Revisa los valores del semáforo'); n[k] = x; }
@@ -1022,8 +1036,10 @@ function html() {
 }
 function paint() {
   const a = $('#app'), sx = scrollY, keep = {}; ['jn', 'jp', 'sp1', 'sp2', 'sc', 'cq', 'idc', 'nm_Compuesto', 'nm_Reciclado', 'nlab'].forEach(i => { const e = $('#' + i); if (e) keep[i] = e.value; });
+  const tbOld = $('.tabs'), tbX = tbOld ? tbOld.scrollLeft : 0;
   if (S._keep) a.classList.remove('enter'); a.innerHTML = html(); Object.keys(keep).forEach(i => { const e = $('#' + i); if (e && !e.value) e.value = keep[i]; });
   const nav = $('#nav'), show = ['hoy', 'reg', 'rhoy', 'rreg', 'cons', 'jefe'].includes(S.view) && !(['hoy', 'reg', 'rhoy', 'rreg'].includes(S.view) && !S.ses); nav.hidden = !show; $('#navin').innerHTML = navHtml();
+  { const tb = $('.tabs'); if (tb) { tb.scrollLeft = tbX; const on = tb.querySelector('[aria-pressed="true"]'); if (on) { const tr = tb.getBoundingClientRect(), orr = on.getBoundingClientRect(), l = orr.left - tr.left + tb.scrollLeft; if (orr.left < tr.left + 8 || orr.right > tr.right - 8) tb.scrollLeft = Math.max(0, l - (tb.clientWidth - on.offsetWidth) / 2); } } }
   if (S._keep) { scrollTo(0, sx); S._keep = false; }
   if (window.Tutor) Tutor.refresh();
 }
