@@ -137,6 +137,50 @@ const AJUSTES = [
   A_.add('E30', 'Abocardadora', 'Recorrido macho (mm)', 'Jogger 2'),
   A_.add('E30', 'Abocardadora', 'Recorrido macho (mm)', 'Jogger 1'),
   A_.del('E30', 'Recorrido macho (mm)', 'Abocardadora'),
+  // ----- 1.7.3
+  A_.ren('E170', 'Torque', 'Torque (%)'), A_.add('E170', 'Extrusora', 'Torque', 'Amperaje (%)'),
+  A_.ren('E170', 'Contra Presión', 'Presión de masa (MPa)'),
+  A_.ren('E170', 'RPM Aliment nd1', 'Feed · tolva primaria (rpm)'), A_.add('E170', 'Extrusora', 'RPM Aliment nd1', 'Feed2 · tolva secundaria (rpm)'),
+  A_.add('E170', 'Extrusora', 'Tº Tornillo B4', 'Tº Adaptador (EA)'),
+  ...Array.from({ length: 14 }, (_, i) => A_.ren('E170', `Tº Cabezal C-Z${i + 1}`, `Tº Cabezal M${i + 1}`)),
+  A_.add('E170', 'Extrusora', 'Vacio Extrusora BAR', 'Bomba de vacío (ON/OFF)', { t: 'onoff' }),
+  A_.add('E170', 'Extrusora', 'Rendimiento (kg/h)', 'Peso por metro (kg/m)'),
+  A_.del('E170', 'Velocidad Cm/ m', 'Extrusora'),
+  { maq: 'E170', op: 'heb', label: 'Vacio Tina BAR', names: ['Vacío lado 1 (bar)', 'Vacío lado 2 (bar)', 'Vacío lado 3 (bar)', 'Vacío lado 4 (bar)'], props: { vac: true, ayuda: 'El reloj marca MPa: multiplica por 10. Ej.: −0,05 MPa = −0,5 bar' }, txt: '«Vacio Tina BAR» pasa a 4 puntos «Vacío lado 1 … lado 4 (bar)» (valor negativo, de 0 a −1)' },
+  A_.ren('E170', 'Tº Agua tina 1', 'Tº Agua tina (°C)'), A_.del('E170', 'Tº Agua tina 2', 'Tina'),
+  { maq: 'E170', op: 'rebuild', sec: 'Sierra', txt: 'Sierra: 28 puntos del controlador (Length Set, Press, Feed, Delay release, Push, Push length, Unloading × 4 lados)',
+    items: ['Length Set (mm)', 'Press time (s)', 'Feed time (s)', 'Delay release (s)', 'Push time (s)', 'Push length (mm)', 'Unloading time (s)'].flatMap(n => [1, 2, 3, 4].map(i => I_(`${n} · ${i}#`))) },
+  { maq: 'E170', op: 'newsec', sec: 'Carro de tiro', after: 'Tina', txt: 'Nueva sección «Carro de tiro» (velocidad de 4 orugas, presión de cada oruga y presión total)',
+    items: [1, 2, 3, 4].map(i => I_(`Hauler ${i} · velocidad (m/min)`)).concat([1, 2, 3, 4].map(i => I_(`Presión oruga ${i}# (kPa)`)), [I_('Presión total (kPa)')]) },
+  // abocardadora E90
+  { maq: 'E90', op: 'rebuild', sec: 'Abocardadora', txt: 'Abocardadora E90: puntos según la pantalla y el panel (ciclo desplegable, tiempos, cotas, horno)', items: [
+    I_('Ciclo seleccionado', { from: 'PAGINA 3: Ciclo', t: 'sel', opts: CICLOS_E130, dd: true }),
+    I_('Retardo partida oruga (s)', { from: 'PAG.2: Tiempo start arrastre (s)' }), I_('Emergencia arrastre (s)', { from: 'PAG.2: Tiempo emerg. arrastre (s)' }), I_('Cota arrastre (mm)', { from: 'PAGINA 3: Cota arrastre' }),
+    I_('Calentamiento horno (s)', { from: 'PAG.2:Tiempo de calentamiento (s)' }), I_('Rotación tubo (s)', { from: 'PAG.2: Tiempo rotación tubos (s)' }), I_('Tiempo abocardado (s)', { from: 'PAG.2: Tiempo de moldeado (s)' }), I_('Tampón atrás (s)', { from: 'PAG.2: Tiempo tampón atrás (s)' }),
+    I_('Partida presión exterior (s)', { from: 'PAG.3: Tiempo start P.E(s)' }), I_('Botón ON junto a Partida presión exterior', { t: 'onoff' }), I_('Parada presión exterior (s)', { from: 'PAGINA 3: Tiempo stop P.E. (s)' }),
+    I_('Salida segmentos (s)', { from: 'PAGINA 3: Salida segmentos' }), I_('Refrigeración tampón (s)', { from: 'PAGINA 3: Refrigeración tampón' }), I_('Cota carro (mm)', { from: 'PAGINA 3: Cota carro' }), I_('Botón ON junto a Cota carro', { t: 'onoff' }),
+    I_('Central hidráulica (ON/OFF)', { from: 'Centralita hidráulica', t: 'onoff' }), I_('Compresor (ON/OFF)', { from: 'Compresor', t: 'onoff' }), I_('Ventilador horno (ON/OFF)', { from: 'Ventilador horno', t: 'onoff' }), I_('Horno (selector OFF-ON)', { t: 'onoff' }), I_('Ciclo (selector MAN-0-AUT)', { t: 'auto' }),
+    I_('Temperatura horno · SP (°C)', { from: 'Regulador térmico horno (°C)' }), I_('Temperatura horno · real (°C)'), I_('Amperaje horno L1 (A)'), I_('Amperaje horno L2 (A)'), I_('Amperaje horno L3 (A)')] },
+  // abocardadora E30
+  { maq: 'E30', op: 'rebuild', sec: 'Abocardadora', txt: 'Abocardadora E30: pantallas F1 (ciclo, horno), F2 (29 tiempos) y F3 (cotas del jogger)', items: [
+    I_('F1 · Ciclo seleccionado', { t: 'sel', opts: ['1 · Descarga de tubos', '2 · Abocardan 2 tubos', '3 · Abocardan 3 tubos'], dd: true }), I_('F1 · Resistencias (OFF/ON)', { t: 'onoff' }), I_('F1 · Modo (Manual-0-Auto)', { t: 'auto' }), I_('F1 · T° horno (°C)', { from: 'T° horno Arriba[°C]' }),
+    I_('F2 · Calentamiento (s)', { from: 'Heat time [s]' }), I_('F2 · Abocardado (s)'), I_('F2 · Soplo 1 (s)', { from: 'Blowing 1 [s]' }), I_('F2 · Soplo 2 (s)', { from: 'Blowing 2 [s]' }), I_('F2 · Stop enfriamiento (s)', { from: 'Cool fan [s]' }),
+    ...['Puesta a cero arrastre', 'Retraso start arrastre', 'Retraso stop arrastre', 'Retraso subida arrastre'].flatMap(n => [1, 2].map(i => I_(`F2 · ${n} ${i} (s)`))),
+    ...[1, 2].map(i => I_(`F2 · Retraso presión tubo línea ${i} (s)`)), I_('F2 · Timeout desplazamiento posicionador (s)'),
+    ...['Retraso subida cargador', 'Retraso bajada cargador'].flatMap(n => [1, 2].map(i => I_(`F2 · ${n} ${i} (s)`))),
+    I_('F2 · Retraso bajada stop intermedio (s)'), I_('F2 · Retraso subida stop intermedio (s)'), I_('F2 · Retraso desplazamiento tubo completo (s)'),
+    ...[1, 2].map(i => I_(`F2 · Retraso subida soporte ${i} (s)`)), I_('F2 · Retraso carro atrás (s)'), I_('F2 · Retraso bajada rotación tubos (s)'), I_('F2 · Retraso movimiento jogger (s)'), I_('F2 · Retraso avance horno (s)'),
+    I_('F3 · Cota 1 Jogger (mm)', { from: 'Jogger 1' }), I_('F3 · Cota 2 Jogger (mm)', { from: 'Jogger 2' })] },
+  // ciclo desplegable en las demás
+  A_.tipo('E40', 'Ciclo seleccionado (SEL. CICLO)', 'sel', { dd: true }), A_.tipo('E130', 'Ciclo seleccionado', 'sel', { dd: true }),
+  // propuestas
+  A_.ren('E120', 'Temp. tornillo T5 (°C)', 'Adaptación (°C)'), A_.ren('E120', 'Temp. cabezal TA (°C)', 'Cambio filtro (°C)'), A_.ren('E120', 'T° cabezal zona A (°C)', 'Tz3 cabezal (°C)'),
+  A_.del('E120', 'Amperaje (A)', 'Coextrusora'), A_.del('E120', 'T° cabezal zona B (°C)', 'Coextrusora'), A_.del('E120', 'T° cabezal zona C (°C)', 'Coextrusora'),
+  ...['Adelantamiento Carro', 'Iluminacion Interior', 'Rotacion Manual Fresa', 'Rotacion Rotor', 'Mando Aspiracion Manual'].map(l => A_.tipo('E40', l, 'auto', {}, 'Sierra')), A_.tipo('E40', 'Resistencia horno', 'onoff', {}, 'Abocardadora'),
+  A_.del('E180', 'oil temperature (°C)'),
+  { maq: '*', op: 'resolver', txt: 'Cerrar propuestas: E140 vacío tornillo (se gestiona con Mantención) y E70 vacío extrusora (duplicado ya corregido)', items: [['E140', 'Vacío Tornillo (%)'], ['E70', 'Vacío Extrusora (Bar).']], por: 'Cerrada por el jefe (gestión directa con Mantención / duplicado ya corregido)' },
+  { maq: '*', op: 'resolver', txt: 'Cerrar propuestas de E40 ya aplicadas (manual · automático · 0 y ON/OFF)', items: [['E40', 'Adelantamiento Carro'], ['E40', 'Iluminacion Interior'], ['E40', 'Rotacion Manual Fresa'], ['E40', 'Rotacion Rotor'], ['E40', 'Mando Aspiracion Manual'], ['E40', 'Resistencia horno']] },
+  ...['E30', 'E40', 'E51', 'E60', 'E70', 'E80', 'E90', 'E100', 'E110', 'E120', 'E130', 'E160', 'E170', 'E180'].map(m => ({ maq: m, op: 'vac', txt: 'Vacíos en bar: se escriben en negativo (de 0 a −1) con ayuda para corregir' })),
 ];
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -303,8 +347,15 @@ const depOff = (f, p) => {
   if (p.g) { const s = f.cat.puntos.find(q => q.sw && q.sec === p.sec && q.k !== p.k), v = s && f.vals[s.k] && f.vals[s.k].v; if (v && v !== p.g) return true; }
   return false;
 };
+const fmtV = n => String(Math.round(n * 100) / 100).replace('.', ',');
+function vacChk(v) {
+  const n = toNum(v); if (isNaN(n)) return { ok: false, sug: null };
+  if (n <= 0 && n >= -1) return { ok: true };
+  const a = Math.abs(n); return { ok: false, sug: a <= 1 ? -a : a < 10 ? -a / 10 : null };
+}
 function pready(f, p) {
   const x = f.vals[p.k]; if (depOff(f, p)) return true; if (!x) return false; if (x.na) return true; const t = p.t || 'num';
+  if (p.vac) return vacChk(x.v).ok;
   if (t === 'dos') return x.m === 'OFF' || !!(x.ad && x.un && String(x.v || '').trim());
   if (t === 'nact') return x.m === 'D' || (x.m === 'A' && String(x.v || '').trim() !== '');
   return String(x.v || '').trim() !== '';
@@ -328,6 +379,8 @@ function restore(ex, cat) {
 function ctl(p, x, ro, na) {
   const t = p.t || 'num', dis = ro || (na ? 'disabled' : '');
   const btns = (ops, cur, a, extra = '') => `<div class="seg opt" role="group" aria-label="${esc(p.label)}">${ops.map(o => `<button ${dis} data-a="${a}" data-k="${p.k}" data-v="${esc(o)}" ${extra} aria-pressed="${cur === o}">${esc(o)}</button>`).join('')}</div>`;
+  if (t === 'sel' && p.dd) return `<div class="stk"><select class="in" data-k="${p.k}" ${dis} aria-label="${esc(p.label)}"><option value="">— elige —</option>${(p.opts || []).map(o => `<option value="${esc(o)}"${x.v === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+  if (p.vac && t === 'num') return `<div class="vw"><button type="button" class="vneg" ${dis} data-a="vneg" data-k="${p.k}" aria-label="Poner signo negativo">−</button><input class="in" data-k="${p.k}" ${dis} inputmode="decimal" placeholder="−0,5" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}"></div>`;
   if (t === 'text') return `<input class="in" data-k="${p.k}" ${dis} placeholder="—" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}">`;
   if (t === 'onoff' || t === 'act' || t === 'auto' || t === 'sel') return btns(optsDe(p), x.v, 'opt');
   if (t === 'nact') return `<div class="stk">${btns(['ACTIVADO', 'DESACTIVADO'], x.m === 'A' ? 'ACTIVADO' : x.m === 'D' ? 'DESACTIVADO' : '', 'nm')}${x.m === 'A' ? `<input class="in" data-k="${p.k}" ${dis} inputmode="decimal" placeholder="Valor" value="${esc(x.v ?? '')}" aria-label="${esc(p.label)}">` : ''}</div>`;
@@ -420,7 +473,7 @@ function vReg() {
     const k0 = g.items.filter(p => !hid(f, p)), ready = k0.filter(p => pready(f, p)).length, o = f.open[gi], done = ready === k0.length;
     h += `<div class="acc${o ? ' open' : ''}${done ? ' done' : ''}" id="acc_${gi}"><button data-a="sec" data-v="${gi}" aria-expanded="${!!o}"><span class="an"><span class="adot">${done ? ic('check') : gi + 1}</span>${esc(g.sec)}</span><span class="pill ${done ? 'ok' : 'mut'}" id="cnt_${gi}">${ready} de ${k0.length}</span></button>`;
     if (o) { h += '<div class="body">'; k0.forEach(p => { const x = f.vals[p.k] || {}, off = depOff(f, p), na = !!x.na || off;
-      h += `<div id="fld_${p.k}" class="fld${na ? ' isna' : ''}${!na && pready(f, p) ? ' rdy' : ''}${(p.t || 'num') !== 'num' ? ' wide' : ''}"><span class="lb">${esc(p.label)}${x.src === 'rend' ? ' <span class="pill ok sm">del reporte</span>' : ''}</span>${ctl(p, x, ro, na)}<button class="na" ${ro || (off ? 'disabled' : '')} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>
+      h += `<div id="fld_${p.k}" class="fld${na ? ' isna' : ''}${!na && pready(f, p) ? ' rdy' : ''}${(p.t || 'num') !== 'num' ? ' wide' : ''}${p.vac ? ' vac' : ''}"><span class="lb">${esc(p.label)}${x.src === 'rend' ? ' <span class="pill ok sm">del reporte</span>' : ''}</span>${ctl(p, x, ro, na)}<button class="na" ${ro || (off ? 'disabled' : '')} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>${p.ayuda ? `<div class="vhint">${esc(p.ayuda)}</div>` : ''}
       ${f.prop === p.k ? propBox(p, f) : ''}</div>`;
       if (p.sw) { const sv = x.v, ot = (p.opts || []).filter(q => q !== sv); h += sv ? `<div class="nu-note">${ot.map(q => esc(q)).join(' · ')}: no utilizada</div>` : `<div class="nu-note">Elige qué opción se está utilizando para ver sus parámetros</div>`; } });
       const nx = GR[gi + 1]; h += `<button class="btn full next ${done ? 'go' : 'sec'}" data-a="next" data-v="${gi}">${done ? 'Sección lista · ' : ''}${nx ? 'Continuar: ' + esc(nx.sec) : 'Ir al resumen'}</button></div>`; }
@@ -456,11 +509,21 @@ function updCounts() {
     k0.forEach(p => { const e = $('#fld_' + p.k); if (e) { const x = f.vals[p.k] || {}; e.classList.toggle('rdy', !(x.na || depOff(f, p)) && pready(f, p)); } }); });
   const rs = $('#resumen'); if (rs) rs.innerHTML = resumenHtml(f); const pb = $('#pbar'); if (pb) pb.style.width = (c.n ? Math.round(100 * c.l / c.n) : 0) + '%';
 }
+function vacAviso(k, c, v) {
+  const w = $('#w_' + k); if (!w) return;
+  const sg = c.sug != null ? fmtV(c.sug) : null;
+  w.hidden = false;
+  w.innerHTML = c.ok === false && isNaN(toNum(v)) ? `Escribe el vacío con signo menos y número, por ejemplo −0,5.<div class="row"><button class="btn ghost sm" data-a="fix" data-k="${k}">Corregir</button></div>`
+    : `El vacío es presión <b>negativa</b> (de 0 a −1 bar). ${sg ? `¿Quisiste decir <b>−${fmtV(Math.abs(c.sug))}</b>?` : 'Revisa el valor del vacuómetro.'}<div class="row">${sg ? `<button class="btn sm" data-a="vfix" data-k="${k}" data-v="${String(c.sug).replace('.', ',')}">Usar ${sg}</button>` : ''}<button class="btn ghost sm" data-a="fix" data-k="${k}">Corregir</button></div>`;
+}
 async function guardarReg() {
   const f = S.form; if (!f || f.ro) return;
   if (f.prac) { S.form = null; toast('Práctica terminada: no se guardó nada. ¡Así se llena una ficha real!'); return go('hoy'); }
   if (f.estado === 'stop' && !f.motivo) return toast('Elige el motivo de la detención');
   if (f.estado === 'prod' && f.codigo && !PROD[f.codigo]) return toast('Ese código no existe en la base de productos');
+  if (f.estado === 'prod') { const bad = f.cat.puntos.find(p => p.estado === 'vigente' && p.vac && !hid(f, p) && !depOff(f, p) && f.vals[p.k] && !f.vals[p.k].na && String(f.vals[p.k].v || '').trim() !== '' && !vacChk(f.vals[p.k].v).ok);
+    if (bad) { const gi = grupos(f.cat).findIndex(g => g.items.some(q => q.k === bad.k)); f.open[gi] = true; paint(); toast(`Vacío mal escrito: «${bad.label}». Debe ser negativo, de 0 a −1 bar`);
+      setTimeout(() => { const e = $('#fld_' + bad.k); if (e) { e.scrollIntoView({ block: 'center', behavior: 'smooth' }); const i = $(`input[data-k="${bad.k}"]`, e); if (i) { i.dispatchEvent(new Event('change', { bubbles: true })); } } }, 80); return; } }
   if (f.estado === 'prod') for (let i = 0; i < f.tolvas.length; i++) { const x = f.tolvas[i]; if (tolvaOff(f, i)) { x.off = true; x.tipo = ''; x.det = ''; x.pct = ''; } if (!x.off && x.tipo && x.det.trim()) x.det = await asegurarMaterial(x.tipo, x.det); }
   if (f.estado === 'prod') for (const p of f.cat.puntos) { const x = f.vals[p.k]; if (p.t === 'dos' && x && x.ad && x.ad.trim()) x.ad = await asegurarMaterial('Aditivo', x.ad); }
   const tv0 = f.tolvas[0] || { tipo: '', det: '' }, TV = tolvasDe(f.maq);
@@ -542,8 +605,10 @@ async function planAjustes() {
     const L = (p, l) => clave(p.label) === clave(l) && (!a.sec || clave(p.sec) === clave(a.sec));
     if (a.op === 'del') pts = P.filter(p => L(p, a.label));
     else if (a.op === 'delsec') pts = P.filter(p => clave(p.sec) === clave(a.sec));
-    else if (a.op === 'ren') { pts = P.filter(p => clave(p.label) === clave(a.label)); if (!pts.length && !P.some(p => clave(p.label) === clave(a.nuevo))) st = 'nf'; }
-    else if (a.op === 'tipo') { const all = P.filter(p => L(p, a.label)); if (!all.length) continue; pts = all.filter(p => (p.t || 'num') !== a.t); }
+    else if (a.op === 'ren') { pts = P.filter(p => clave(p.label) === clave(a.label) && p.label !== a.nuevo); if (!pts.length && !P.some(p => clave(p.label) === clave(a.nuevo))) st = 'nf'; }
+    else if (a.op === 'tipo') { const all = P.filter(p => L(p, a.label)); if (!all.length) continue; pts = all.filter(p => (p.t || 'num') !== a.t || Object.keys(a.props || {}).some(k => JSON.stringify(p[k]) !== JSON.stringify(a.props[k]))); }
+    else if (a.op === 'vac') pts = P.filter(p => /vac[ií]o/i.test(p.label) && /bar/i.test(p.label) && (p.t || 'num') === 'num' && !p.vac);
+    else if (a.op === 'newsec') { if (P.some(p => clave(p.sec) === clave(a.sec))) st = 'ya'; else { const r = P.filter(p => clave(p.sec) === clave(a.after)).pop(); if (r) pts = [r]; else st = 'nf'; } }
     else if (a.op === 'heb') { pts = P.filter(p => clave(p.label) === clave(a.label)); if (!pts.length) st = P.some(p => clave(p.label) === clave(a.names[0])) ? 'ya' : 'nf'; }
     else if (a.op === 'dos') { const all = P.filter(p => clave(p.label) === clave(a.label)); pts = all; if (!all.length) st = P.some(p => clave(p.label) === clave(a.nuevo) && p.t === 'dos') ? 'ya' : 'nf'; }
     else if (a.op === 'add') {
@@ -559,6 +624,11 @@ async function planAjustes() {
   return plan;
 }
 const CATC = {};
+function itemPunto(it, sec, q) {
+  q.sec = sec; q.estado = 'vigente'; q.label = it.l;
+  if (it.t) { q.t = it.t; if (it.opts) q.opts = it.opts; } if (it.noanom) q.noanom = true; if (it.g) q.g = it.g; if (it.sw) q.sw = true; if (it.dd) q.dd = true; if (it.vac) q.vac = true; if (it.ayuda) q.ayuda = it.ayuda;
+  return q;
+}
 const nk = (() => { let c = 0; return () => 'n' + Date.now().toString(36) + (c++).toString(36); })();
 async function aplicarAjustes() {
   const plan = S.aj.plan.filter(x => x.st === 'pend' && x.a.op !== 'resolver'), porMaq = {};
@@ -570,21 +640,22 @@ async function aplicarAjustes() {
       const a = x.a, has = k => x.ks.includes(k);
       if (a.op === 'ren') cat.puntos.filter(p => has(p.k)).forEach(p => { p.label = a.nuevo; p.xl = ''; });
       else if (a.op === 'tipo') cat.puntos.filter(p => has(p.k)).forEach(p => { p.t = a.t; Object.assign(p, a.props || {}); });
+      else if (a.op === 'vac') cat.puntos.filter(p => has(p.k)).forEach(p => { p.vac = true; });
+      else if (a.op === 'newsec') { let j = -1; cat.puntos.forEach((p, n) => { if (clave(p.sec) === clave(a.after)) j = n; }); cat.puntos.splice(j < 0 ? cat.puntos.length : j + 1, 0, ...a.items.map(it => itemPunto(it, a.sec, { k: nk(), sec: a.sec, xl: '', estado: 'vigente' }))); }
       else if (a.op === 'dos') cat.puntos.filter(p => has(p.k)).forEach(p => { p.t = 'dos'; p.label = a.nuevo; p.xl = ''; });
-      else if (a.op === 'heb') { const i = cat.puntos.findIndex(p => has(p.k)), p0 = cat.puntos[i]; cat.puntos.splice(i, 1, ...a.names.map((nm, j) => ({ ...p0, k: j === 0 ? p0.k : nk(), label: nm, xl: '' }))); }
+      else if (a.op === 'heb') { const i = cat.puntos.findIndex(p => has(p.k)), p0 = cat.puntos[i]; cat.puntos.splice(i, 1, ...a.names.map((nm, j) => ({ ...p0, k: j === 0 ? p0.k : nk(), label: nm, xl: '', ...(a.props || {}) }))); }
       else if (a.op === 'add') { const i = cat.puntos.findIndex(p => p.k === x.ks[0]); if (i >= 0) cat.puntos.splice(a.after ? i + 1 : i, 0, { k: nk(), sec: cat.puntos[i].sec, label: a.nuevo, xl: '', estado: 'vigente', ...(a.props || {}) }); }
       else if (a.op === 'repsec') { const i = cat.puntos.findIndex(p => has(p.k)), sec = cat.puntos[i].sec; cat.puntos = cat.puntos.filter(p => !has(p.k)); cat.puntos.splice(i, 0, ...a.nuevos.map(n => ({ k: nk(), sec, label: n[0], xl: '', estado: 'vigente', ...(n[1] ? { t: n[1], opts: n[2] } : {}) }))); }
       else if (a.op === 'rebuild') {
-        const i = cat.puntos.findIndex(p => has(p.k)), sec = cat.puntos[i].sec, old = cat.puntos.filter(p => has(p.k)), used = new Set();
+        const i = cat.puntos.findIndex(p => clave(p.sec) === clave(a.sec)), sec = cat.puntos[i].sec, old = cat.puntos.filter(p => clave(p.sec) === clave(a.sec)), used = new Set();
         const nuevos = a.items.map(it => { const o = [it.l, it.from, it.from2].filter(Boolean).map(l => old.find(p => !used.has(p.k) && clave(p.label) === clave(l))).find(Boolean); if (o) used.add(o.k);
-          const q = o ? { ...o } : { k: nk(), sec, xl: '', estado: 'vigente' }; q.estado = 'vigente'; if (o && clave(o.label) !== clave(it.l)) q.xl = ''; q.label = it.l;
-          if (it.t) { q.t = it.t; if (it.opts) q.opts = it.opts; } if (it.noanom) q.noanom = true; if (it.g) q.g = it.g; if (it.sw) q.sw = true; return q; });
-        cat.puntos = cat.puntos.filter(p => !has(p.k)); cat.puntos.splice(i, 0, ...nuevos);
+          const q = o ? { ...o } : { k: nk(), sec, xl: '', estado: 'vigente' }; if (o && clave(o.label) !== clave(it.l)) q.xl = ''; return itemPunto(it, sec, q); });
+        cat.puntos = cat.puntos.filter(p => clave(p.sec) !== clave(a.sec)); cat.puntos.splice(i, 0, ...nuevos);
       }
       else if (a.op === 'first') { const rest = cat.puntos.filter(p => clave(p.sec) === clave(a.sec) && !has(p.k)), d = cat.puntos.filter(p => has(p.k)), l0 = Math.max(0, rest.findIndex(p => !(p.t === 'act' && p.dep === 'sec'))), ref = rest[l0]; cat.puntos = cat.puntos.filter(p => !has(p.k)); const j = ref ? cat.puntos.findIndex(p => p.k === ref.k) : cat.puntos.length; cat.puntos.splice(j, 0, ...d); }
       else if (a.op === 'move') { const i = cat.puntos.findIndex(p => has(p.k)), pt = cat.puntos.splice(i, 1)[0]; pt.sec = a.to; let j = -1; cat.puntos.forEach((p, n) => { if (clave(p.sec) === clave(a.to)) j = n; }); cat.puntos.splice(j < 0 ? cat.puntos.length : j + 1, 0, pt); }
       else cat.puntos = cat.puntos.filter(p => !has(p.k));
-      (kRes[maq] = kRes[maq] || []).push(...(['add', 'tipo', 'dos', 'heb', 'first'].includes(a.op) ? [] : x.ks)); hechos++;
+      (kRes[maq] = kRes[maq] || []).push(...(['add', 'tipo', 'dos', 'heb', 'first', 'newsec', 'vac'].includes(a.op) ? [] : x.ks)); hechos++;
     }
     await saveCat(cat, maq);
   }
@@ -593,7 +664,7 @@ async function aplicarAjustes() {
     const props = (await store.query('propuestas', [['maq', '==', maq]])).filter(p => p.estado === 'pend' && kRes[maq].includes(p.k));
     for (const p of props) { await store.update('propuestas', p.id, { estado: 'ok', resuelta: iso(), por: 'Ajustes acordados' }); res++; }
   }
-  for (const x of S.aj.plan.filter(z => z.st === 'pend' && z.a.op === 'resolver')) for (const id of x.ids) { await store.update('propuestas', id, { estado: 'ok', resuelta: iso(), por: 'Resuelta por las versiones 1.3' }); res++; hechos++; }
+  for (const x of S.aj.plan.filter(z => z.st === 'pend' && z.a.op === 'resolver')) for (const id of x.ids) { await store.update('propuestas', id, { estado: x.a.estado || 'ok', resuelta: iso(), por: x.a.por || 'Resuelta por las versiones 1.3' }); res++; hechos++; }
   return { hechos, res };
 }
 // Registros que quedaron incompletos solo porque una tolva secundaria sin uso estaba vacía
@@ -668,7 +739,7 @@ function vJefe() {
     h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + rCfgCard() + ajustesCard() + repCard();
     h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
     <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.7.2</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.7.3</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   }
   if (S.jtab === 'exp') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original${TQ('j-excel', 'Ayuda: exportar')}</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
@@ -1087,6 +1158,8 @@ document.addEventListener('click', async e => {
     if (a === 'mot') { f.motivo = v; return paint(); }
     if (a === 'mpt') { const x = f.tolvas[+b.dataset.i]; x.tipo = v; x.det = ''; x.off = false; return paint(); }
     if (a === 'tvoff') { const x = f.tolvas[+b.dataset.i]; x.off = !x.off; if (x.off) { x.tipo = ''; x.det = ''; x.pct = ''; } return paint(); }
+    if (a === 'vneg') { const k = b.dataset.k, x = f.vals[k] || (f.vals[k] = {}), i = $(`input[data-k="${k}"]`, $('#fld_' + k)), cur = String(i ? i.value : x.v || '').trim(); const nv = cur.startsWith('-') || cur.startsWith('−') ? cur.slice(1) : '-' + cur; x.v = nv; if (i) { i.value = nv; i.focus(); if (nv !== '-') i.dispatchEvent(new Event('change', { bubbles: true })); } return updCounts(); }
+    if (a === 'vfix') { const k = b.dataset.k, x = f.vals[k] || (f.vals[k] = {}), i = $(`input[data-k="${k}"]`, $('#fld_' + k)); x.v = b.dataset.v; if (i) { i.value = b.dataset.v; i.dispatchEvent(new Event('change', { bubbles: true })); } const w = $('#w_' + k); if (w) w.hidden = true; return updCounts(); }
     if (a === 'opt') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}); x.v = x.v === v ? '' : v; return paint(); }
     if (a === 'nm') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}), m = v === 'ACTIVADO' ? 'A' : 'D'; x.m = x.m === m ? '' : m; if (x.m === 'D') x.v = ''; return paint(); }
     if (a === 'dm') { const x = f.vals[b.dataset.k] || (f.vals[b.dataset.k] = {}); const cur = x.m === 'ON' || (x.m === undefined && (x.ad || x.v || x.un)) ? 'ON' : x.m === 'OFF' ? 'OFF' : ''; if (cur === v) { x.m = ''; } else { x.m = v; if (v === 'OFF') { x.ad = ''; x.v = ''; x.un = ''; } } return paint(); }
@@ -1247,7 +1320,9 @@ document.addEventListener('change', e => {
   if (f && t.dataset && (t.dataset.tv !== undefined || t.dataset.tp !== undefined || t.dataset.ad || t.dataset.dv)) return;
   if (f && t.dataset && t.dataset.k && t.tagName === 'INPUT') {
     const k = t.dataset.k; const nv = normNum(t.value); if (nv !== t.value) { t.value = nv; (f.vals[k] || (f.vals[k] = {})).v = nv; updCounts(); }
-    const pp = f.cat.puntos.find(q => q.k === k), r = pp && pp.noanom ? null : esAnormal(t.value, f.hist[k]), w = $('#w_' + k);
+    const pp = f.cat.puntos.find(q => q.k === k), w = $('#w_' + k);
+    if (pp && pp.vac) { const c = vacChk(t.value); if (!c.ok && String(t.value).trim() !== '') { vacAviso(k, c, t.value); return; } }
+    const r = pp && pp.noanom ? null : esAnormal(t.value, pp && pp.vac ? (f.hist[k] || []).map(h => -Math.abs(h)) : f.hist[k]);
     if (w && r && f.anom[k] !== 'ok') { w.hidden = false; w.innerHTML = `Valor anormal para esta máquina. ¿Confirmas? (lo habitual está cerca de ${Math.round(r.m * 100) / 100})<div class="row"><button class="btn sm" data-a="confirm" data-k="${k}">Confirmar</button><button class="btn ghost sm" data-a="fix" data-k="${k}">Corregir</button></div>`; } else if (w) w.hidden = true;
     return;
   }
@@ -1274,7 +1349,7 @@ addEventListener('online', paint); addEventListener('offline', paint);
     if (S.view === 'hoy') await ensureHoy(); if (S.view === 'rhoy' || S.view === 'rreg') { S.after = 'rhoy'; S.view = 'rhoy'; await ensureRend(); }
   } catch (e) { console.error(e); $('#app').innerHTML = `<main><div class="err">No se pudo iniciar la app: ${esc(e.message)}</div></main>`; return; }
   if (window.Tutor) Tutor.init({ app: 'fichas', tours: TOURS, lessons: LESSONS, intro: 't-fichas', isJefe: () => !!S.jefe, visible: () => ['hoy', 'rhoy', 'cons', 'jefe'].includes(S.view) && (!!S.ses || ['cons', 'jefe'].includes(S.view)), fabBottom: () => 74, ready: () => !!S.ses && S.view === 'hoy', goto: v => { if (v === 'prac') return abrirReg(pracMaq(), true); if (v === 'jefe' && !S.jefe) return; if (S.view === 'reg' && S.form && S.form.prac) S.form = null; go(v); } });
-  try { const NV = '1.7.1', had = localStorage.getItem('tutor_v1_fichas'); if (localStorage.getItem('fichas_nov') !== NV) { localStorage.setItem('fichas_nov', NV); if (had) { let n = 0; const iv = setInterval(() => { if (++n > 40) return clearInterval(iv); if (window.Tutor && S.ses && S.view === 'hoy' && !document.querySelector('.tu-layer:not([hidden])')) { clearInterval(iv); Tutor.lesson('n-171'); } }, 1500); } } } catch (e) { }
+  try { const NV = '1.7.3', had = localStorage.getItem('tutor_v1_fichas'); if (localStorage.getItem('fichas_nov') !== NV) { localStorage.setItem('fichas_nov', NV); if (had) { let n = 0; const iv = setInterval(() => { if (++n > 40) return clearInterval(iv); if (window.Tutor && S.ses && S.view === 'hoy' && !document.querySelector('.tu-layer:not([hidden])')) { clearInterval(iv); Tutor.lesson('n-173'); } }, 1500); } } } catch (e) { }
   paint();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
