@@ -1,9 +1,14 @@
-import { HORARIOS, MOTIVOS, NAVES, MAQS, pad, ymd, dmy, addDays, horarioAt, docFecha, slotAt, slotStart, prevSlot, esAnormal, toNum, normNum, clave, parecidos, listo, completo, estadoBloque, slug, sha } from './rules.js';
+import { HORARIOS, NAVES, MAQS, pad, ymd, dmy, addDays, horarioAt, docFecha, slotAt, slotStart, prevSlot, esAnormal, toNum, normNum, clave, parecidos, listo, completo, estadoBloque, slug, sha } from './rules.js';
 import { abrirAlmacen } from './store.js';
 import { TOURS, LESSONS } from './tutor-fichas.js';
 import { JORNADAS, HORAS, hebrasDe, CON_ROLLOS, MUESTRA_MAQS, ROLLO_SOLO, largoNom, SEMAFORO0, jornadaDe, parseEstandar, diffEstandar, tipoProd, hrsLabel, stdUnidades, calcHebra, calcMaq, semaforo, fmt, fsgn } from './rend.js';
 import { construirLibro } from './xlsx.js';
+import { initCtrl } from './cpcore.js';
+import { vCp, cpClick, cpInput, cpChange, cpEnter, flushPend } from './ctrl.js';
+import { gestHtml, gestClick, gestInput, gestEnter } from './cpdesv.js';
+import { MOTIVOS_DEF } from './prod.js';
 
+const VERSION = '1.8.0';
 const KPI_URL = 'https://mauricioflores1987.github.io/kpi-extrusion-turno3/';
 const COMPUESTOS_DEF = ['HIDRAULICO Virgen', 'San Gris Virgen', 'San Gris 40 PHR Oscuro', 'Colector Virgen', 'San Bco Virgen', 'Conduit Virgen 40 PHR', 'Antiquemante', 'Can Bco (tubo)', 'Can Café (tubo)', 'Manguera c/ Diox', 'Manguera s/ Diox', 'Can Bco (MQ140) F7', 'Can Bco (MQ140) F11', 'Manguera Galactica', 'Manguera Nivel', 'Can Cafe (MQ140)', 'Gris inyección', 'Blanco UV inyección', 'Blanco inyección'];
 const RECICLADOS_DEF = ['Sanitario blanco pulverizado', 'Colector pulverizado', 'Pulverizado conduit', 'Gris oscuro pulverizado', 'Sanitario gris oscuro pulverizado'];
@@ -171,6 +176,14 @@ const AJUSTES = [
     I_('F2 · Retraso bajada stop intermedio (s)'), I_('F2 · Retraso subida stop intermedio (s)'), I_('F2 · Retraso desplazamiento tubo completo (s)'),
     ...[1, 2].map(i => I_(`F2 · Retraso subida soporte ${i} (s)`)), I_('F2 · Retraso carro atrás (s)'), I_('F2 · Retraso bajada rotación tubos (s)'), I_('F2 · Retraso movimiento jogger (s)'), I_('F2 · Retraso avance horno (s)'),
     I_('F3 · Cota 1 Jogger (mm)', { from: 'Jogger 1' }), I_('F3 · Cota 2 Jogger (mm)', { from: 'Jogger 2' })] },
+  // abocardadora E70 (según panel e instructivo de la máquina)
+  { maq: 'E70', op: 'rebuild', sec: 'Abocardadora', txt: 'Abocardadora E70: nombres del instructivo, botones de estado y sin recorridos ni bisel', items: [
+    I_('Ventilador horno (ON/OFF)', { from: 'Ventilador horno', t: 'onoff' }), I_('Resistencia horno (°C)', { from: 'Resistencia horno' }), I_('Regulador térmico (°C)'),
+    I_('Arrastre (subida/bajada)', { from: 'Arrastre', t: 'sel', opts: ['Subida', 'Bajada'] }), I_('Horno (atrás/adelante)', { from: 'Horno', t: 'sel', opts: ['Atrás', 'Adelante'] }), I_('Mordaza bloca-tubo (abre/cierra)', { from: 'Mordaz bloca-tubo', t: 'sel', opts: ['Abre', 'Cierra'] }),
+    I_('Tampón (adelante/atrás)', { t: 'sel', opts: ['Adelante', 'Atrás'] }), I_('Carro de abocardado (adelante/atrás)', { t: 'sel', opts: ['Adelante', 'Atrás'] }), I_('Ciclo (selector MAN-0-AUT)', { t: 'auto' }),
+    I_('Str. Haul-off: tiempo carro tirador (s)', { from: 'Ti.arrastre (Str. Haul-off) (s)' }), I_('Stp. Haul-off: tiempo parada carro tirador (s)'), I_('Oven: tiempo de calentamiento del tubo (s)', { from: 'Ti.calentamiento (Oven) (s)' }),
+    I_('Forming: tiempo de formación de campana (s)', { from: 'Ti.abocardado (forming) (s)', ayuda: 'Debe ser menor que el tiempo de calentamiento (según el instructivo de la máquina).' }),
+    I_('Carriage quote: distancia recorrido carro abocardador', { from: 'Dist. Reco. tubo (carriage quote)' }), I_('Cycles: con campana (Sí/No)', { from: 'Ciclos', t: 'sel', opts: ['Sí', 'No'], ayuda: '1 = con campana, 0 = sin campana.' })] },
   // ciclo desplegable en las demás
   A_.tipo('E40', 'Ciclo seleccionado (SEL. CICLO)', 'sel', { dd: true }), A_.tipo('E130', 'Ciclo seleccionado', 'sel', { dd: true }),
   // propuestas
@@ -190,7 +203,7 @@ const ICON = {
   pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', back: '<path d="M15 5l-7 7 7 7"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', clip: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>',
-  dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><path d="M4 17h2M18 17h2"/>', plus: '<path d="M12 5v14M5 12h14"/>'
+  dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><path d="M4 17h2M18 17h2"/>', plus: '<path d="M12 5v14M5 12h14"/>', box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', chev: '<path d="M9 6l6 6-6 6"/>'
 };
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -198,7 +211,7 @@ const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 let store, CAT0, PROD, CFG = null;
 const CATS = {}; const HIST = {}; let OPS = null, OPS_AT = 0;
 const S = { view: 'boot', ses: null, jefe: null, form: null, cons: { m: 'E30', q: '', cod: '', t: 'todos', res: [], regs: null, busy: false },
-  regs: [], just: [], unsub: [], jtab: 'cump', jf: { fecha: '', maq: 'E30', desde: '', hasta: '' }, jdata: null, ident: { name: '', t: '', h: '', code: '', ack: false }, toast: '', modal: null, busy: false, setupErr: '' };
+  regs: [], just: [], unsub: [], jtab: 'cump', jgrp: 'fichas', jf: { fecha: '', maq: 'E30', desde: '', hasta: '' }, jdata: null, ident: { name: '', t: '', h: '', code: '', ack: false }, toast: '', modal: null, busy: false, setupErr: '' };
 const T0 = (() => { const p = new URLSearchParams(location.search).get('t'); return p ? { base: new Date(p).getTime(), start: Date.now() } : null; })();
 const now = () => T0 ? new Date(T0.base + Date.now() - T0.start) : new Date();
 const iso = () => now().toISOString();
@@ -258,7 +271,7 @@ function bar(title, sub, opts = {}) {
 }
 const pill = (k, t, i) => `<span class="pill ${k}">${i ? ic(i) : ''}${esc(t)}</span>`;
 function navHtml() {
-  const t = [['hoy', 'Hoy', 'clip'], ['rhoy', 'Rendimiento', 'gauge'], ['cons', 'Consultar', 'search'], ['jefe', 'Jefe', 'lock']];
+  const t = [['hoy', 'Hoy', 'clip'], ['rhoy', 'Rendimiento', 'gauge'], ['cp', 'Producción', 'box'], ['cons', 'Consultar', 'search'], ['jefe', 'Jefe', 'lock']];
   return t.map(x => `<button data-a="go" data-v="${x[0]}" ${S.view === x[0] || (S.view === 'reg' && x[0] === 'hoy') || (S.view === 'rreg' && x[0] === 'rhoy') ? 'aria-current="page"' : ''}>${ic(x[2])}${x[1]}</button>`).join('');
 }
 const banners = () => (store && store.mode === 'demo' ? `<div class="ban-demo">MODO DEMO · los datos quedan solo en este celular${store.error ? ' · ' + esc(store.error) : ''}</div>` : '') + (navigator.onLine ? '' : '<div class="ban-off">Sin señal · lo que guardes se enviará cuando vuelva</div>');
@@ -348,6 +361,11 @@ const depOff = (f, p) => {
   return false;
 };
 const fmtV = n => String(Math.round(n * 100) / 100).replace('.', ',');
+function formAviso(f) {
+  const P = f.cat.puntos, fo = P.find(p => /^Forming:/.test(p.label)), ov = P.find(p => /^Oven:/.test(p.label)); if (!fo || !ov) return '';
+  const g = p => { const x = f.vals[p.k]; return x && !x.na ? toNum(x.v) : NaN; }, a = g(fo), b = g(ov);
+  return a >= b ? 'Aviso: el tiempo de formación debe ser menor que el de calentamiento (según el instructivo de la máquina). Revisa los valores; puedes guardar igual.' : '';
+}
 function vacChk(v) {
   const n = toNum(v); if (isNaN(n)) return { ok: false, sug: null };
   if (n <= 0 && n >= -1) return { ok: true };
@@ -453,7 +471,7 @@ function vReg() {
   h += `<div class="card"><h2>Documento ${dmy(f.fecha)}${TQ('l-ficha', 'Ayuda: cómo llenar una ficha')}</h2><div class="muted sm">Un documento por máquina y día; este turno llena su columna.</div>${f.ex ? `<div class="note" style="margin-top:8px">Ya existe un registro de ${esc(opName(f.ex.operador))}. ${f.ro ? 'Solo su autor o un jefe puede corregirlo.' : 'Estás corrigiendo ese registro; queda anotado quién y cuándo.'}</div>` : ''}</div>`;
   h += `<div class="seg" role="group" aria-label="Estado de la máquina"><button data-a="est" data-v="prod" ${ro} aria-pressed="${f.estado === 'prod'}">Produciendo</button><button data-a="est" data-v="stop" ${ro} aria-pressed="${f.estado === 'stop'}">Detenida</button></div>`;
   if (f.estado === 'stop') {
-    h += `<div class="card"><h3>Motivo de la detención</h3><div class="sel-list">${MOTIVOS.map(m => `<button class="mrow" ${ro} data-a="mot" data-v="${esc(m)}" aria-pressed="${f.motivo === m}" style="${f.motivo === m ? 'border-color:var(--accent);background:var(--navy-tint)' : ''}"><span class="mmid"><b>${esc(m)}</b></span>${f.motivo === m ? pill('ok', '', 'check') : ''}</button>`).join('')}</div>
+    h += `<div class="card"><h3>Motivo de la detención</h3><div class="sel-list">${motivos().map(m => `<button class="mrow" ${ro} data-a="mot" data-v="${esc(m)}" aria-pressed="${f.motivo === m}" style="${f.motivo === m ? 'border-color:var(--accent);background:var(--navy-tint)' : ''}"><span class="mmid"><b>${esc(m)}</b></span>${f.motivo === m ? pill('ok', '', 'check') : ''}</button>`).join('')}</div>
     <label class="f2" for="obs">Observaciones</label><textarea class="in" id="obs" ${ro} placeholder="Opcional">${esc(f.obs)}</textarea></div><button class="btn full" data-a="save" ${ro}>Guardar estado de la máquina</button></main>`;
     return h;
   }
@@ -473,7 +491,7 @@ function vReg() {
     const k0 = g.items.filter(p => !hid(f, p)), ready = k0.filter(p => pready(f, p)).length, o = f.open[gi], done = ready === k0.length;
     h += `<div class="acc${o ? ' open' : ''}${done ? ' done' : ''}" id="acc_${gi}"><button data-a="sec" data-v="${gi}" aria-expanded="${!!o}"><span class="an"><span class="adot">${done ? ic('check') : gi + 1}</span>${esc(g.sec)}</span><span class="pill ${done ? 'ok' : 'mut'}" id="cnt_${gi}">${ready} de ${k0.length}</span></button>`;
     if (o) { h += '<div class="body">'; k0.forEach(p => { const x = f.vals[p.k] || {}, off = depOff(f, p), na = !!x.na || off;
-      h += `<div id="fld_${p.k}" class="fld${na ? ' isna' : ''}${!na && pready(f, p) ? ' rdy' : ''}${(p.t || 'num') !== 'num' ? ' wide' : ''}${p.vac ? ' vac' : ''}"><span class="lb">${esc(p.label)}${x.src === 'rend' ? ' <span class="pill ok sm">del reporte</span>' : ''}</span>${ctl(p, x, ro, na)}<button class="na" ${ro || (off ? 'disabled' : '')} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>${p.ayuda ? `<div class="vhint">${esc(p.ayuda)}</div>` : ''}
+      h += `<div id="fld_${p.k}" class="fld${na ? ' isna' : ''}${!na && pready(f, p) ? ' rdy' : ''}${(p.t || 'num') !== 'num' ? ' wide' : ''}${p.vac ? ' vac' : ''}"><span class="lb">${esc(p.label)}${x.src === 'rend' ? ' <span class="pill ok sm">del reporte</span>' : ''}</span>${ctl(p, x, ro, na)}<button class="na" ${ro || (off ? 'disabled' : '')} data-a="na" data-k="${p.k}" aria-pressed="${na}" title="Este punto no aplica hoy">N/A</button><button class="more" data-a="prop" data-k="${p.k}" aria-label="Proponer cambio de este punto" title="Proponer cambio">⋯</button><div class="winl" id="w_${p.k}" hidden></div>${/^Forming:/.test(p.label) ? `<div class="winl" id="fw" ${formAviso(f) ? '' : 'hidden'}>${formAviso(f)}</div>` : ''}${p.ayuda ? `<div class="vhint">${esc(p.ayuda)}</div>` : ''}
       ${f.prop === p.k ? propBox(p, f) : ''}</div>`;
       if (p.sw) { const sv = x.v, ot = (p.opts || []).filter(q => q !== sv); h += sv ? `<div class="nu-note">${ot.map(q => esc(q)).join(' · ')}: no utilizada</div>` : `<div class="nu-note">Elige qué opción se está utilizando para ver sus parámetros</div>`; } });
       const nx = GR[gi + 1]; h += `<button class="btn full next ${done ? 'go' : 'sec'}" data-a="next" data-v="${gi}">${done ? 'Sección lista · ' : ''}${nx ? 'Continuar: ' + esc(nx.sec) : 'Ir al resumen'}</button></div>`; }
@@ -590,7 +608,7 @@ function repCard() {
 }
 function ajustesCard() {
   const A = S.aj;
-  let h = `<div class="card"><h3>Ajustes acordados${TQ('j-ajustes', 'Ayuda: ajustes acordados')}</h3><div class="muted sm" style="margin:2px 0 8px">Aplica de una vez los cambios de catálogo acordados. Se puede repetir sin riesgo: lo ya aplicado se omite. Haz antes un respaldo (pestaña Exportar).</div>`;
+  let h = `<div class="card"><h3>Ajustes acordados${TQ('j-ajustes', 'Ayuda: ajustes acordados')}</h3><div class="muted sm" style="margin:2px 0 8px">Aplica de una vez los cambios de catálogo acordados. Se puede repetir sin riesgo: lo ya aplicado se omite. Haz antes un respaldo (Jefe → Fichas de Parámetros → Exportar y respaldo).</div>`;
   if (!A) return h + '<button class="btn sec full" data-a="ajver">Ver qué se aplicaría</button></div>';
   if (A.busy) return h + '<div class="note">Trabajando…</div></div>';
   h += A.plan.map(x => `<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><span class="sm"><b>${x.a.maq}</b> · ${esc(x.a.txt)}</span>${pill(x.st === 'pend' ? 'warn' : x.st === 'ya' ? 'ok' : 'bad', x.st === 'pend' ? (x.a.op === 'resolver' ? x.n + ' propuestas' : x.n > 1 ? x.n + ' puntos' : 'Por aplicar') : x.st === 'ya' ? 'Ya aplicado' : 'No encontrado')}</span></div>`).join('');
@@ -691,10 +709,11 @@ function xlsxSimple(nombreHoja, filas, anchos) {
 }
 
 function vJefe() {
-  let h = bar('Panel del jefe', 'Cumplimiento, catálogo y exportación', { back: 'panel', backIcon: 'grid', backLabel: 'Ir al Panel de Planta' }) + '<main>';
+  let h = bar('Panel del jefe', 'Gestión de cada herramienta', { back: 'panel', backIcon: 'grid', backLabel: 'Ir al Panel de Planta' }) + '<main>';
   if (!S.jefe) return h + `<div class="card" style="text-align:center"><h2>Ingresa tu PIN</h2><div class="muted sm" style="margin-bottom:6px">Un PIN compartido por los tres jefes.</div><label class="f2" for="jn">Tu nombre</label><input class="in" id="jn" autocomplete="off" placeholder="Para dejar registro de lo que apruebas">
   <label class="f2" for="jp">PIN</label><input class="in" id="jp" type="password" inputmode="numeric" autocomplete="off"></div>${S.setupErr ? `<div class="err">${esc(S.setupErr)}</div>` : ''}<button class="btn full" data-a="jgo">Entrar</button></main>`;
-  h += `<div class="row sp"><span class="sm muted">Jefe: <b>${esc(S.jefe.name)}</b></span><button class="btn ghost sm" data-a="jout">Salir</button></div><div class="tabs">${[['cump', 'Cumplimiento'], ['rend', 'Rendimiento'], ['pend', 'Pendientes'], ['cat', 'Catálogo'], ['ope', 'Operadores'], ['cfg', 'Ajustes'], ['exp', 'Exportar']].map(t => `<button class="chip" data-a="jt" data-v="${t[0]}" aria-pressed="${S.jtab === t[0]}">${t[1]}</button>`).join('')}</div>`;
+  h += `<div class="row sp"><span class="sm muted">Jefe: <b>${esc(S.jefe.name)}</b></span><button class="btn ghost sm" data-a="jout">Salir</button></div>`;
+  h += `<div class="card" style="padding:4px 14px">${JG.map(g => { const open = S.jgrp === g.id, on = g.tabs.some(t => t[0] === S.jtab); return `<div style="border-top:1px solid var(--line)"><button class="mrow" style="width:100%;border:0;background:transparent" data-a="jg" data-v="${g.id}" aria-expanded="${open}"><span class="mic">${ic(g.ic)}</span><span class="mmid"><b>${g.t}</b>${on && !open ? `<span class="muted sm" style="display:block">${g.tabs.find(t => t[0] === S.jtab)[1]}</span>` : ''}</span><span style="display:inline-flex;transform:rotate(${open ? 90 : 0}deg);transition:transform .2s">${ic('chev')}</span></button>${open ? `<div class="tabs" style="padding:0 0 10px">${g.tabs.map(t => `<button class="chip" data-a="jt" data-v="${t[0]}" aria-pressed="${S.jtab === t[0]}">${t[1]}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</div>`;
   const d = S.jdata;
   if (S.jtab === 'cump') {
     h += `<div class="card"><label class="f2" style="margin-top:0" for="jfecha">Documento (fecha)</label><input class="in" id="jfecha" type="date" value="${S.jf.fecha}"></div>`;
@@ -705,7 +724,7 @@ function vJefe() {
       const lab = { ok: pill('ok', 'T' + (e.reg || {}).turno, 'check'), stop: pill('mut', 'T' + (e.reg || {}).turno, 'pause'), just: pill('mut', 'Just.', 'check'), part: pill('warn', 'Incomp.', 'clock'), pend: '<span class="muted">·</span>' }[e.s];
       h += `<button class="cellb" data-a="jjust" data-m="${m}" data-h="${x}" aria-label="${m} horario ${x}">${lab}</button>`; }); });
     h += '</div></div>';
-    if (S.modal && S.modal.t === 'just') { const mo = S.modal; h += `<div class="card"><h3>Justificar ${mo.m} · horario ${mo.h}</h3><div class="sel-list">${MOTIVOS.map(x => `<button class="mrow" data-a="jmot" data-v="${esc(x)}"><span class="mmid"><b>${esc(x)}</b></span></button>`).join('')}</div><label class="f2" for="jotro">Otro motivo</label><input class="in" id="jotro" placeholder="Escribe el motivo"><div class="row" style="margin-top:8px"><button class="btn" data-a="jmotOtro">Guardar</button><button class="btn ghost" data-a="jquitarJ">Quitar justificación</button><button class="btn ghost" data-a="jcerrar">Cerrar</button></div></div>`; }
+    if (S.modal && S.modal.t === 'just') { const mo = S.modal; h += `<div class="card"><h3>Justificar ${mo.m} · horario ${mo.h}</h3><div class="sel-list">${motivos().map(x => `<button class="mrow" data-a="jmot" data-v="${esc(x)}"><span class="mmid"><b>${esc(x)}</b></span></button>`).join('')}</div><label class="f2" for="jotro">Otro motivo</label><input class="in" id="jotro" placeholder="Escribe el motivo"><div class="row" style="margin-top:8px"><button class="btn" data-a="jmotOtro">Guardar</button><button class="btn ghost" data-a="jquitarJ">Quitar justificación</button><button class="btn ghost" data-a="jcerrar">Cerrar</button></div></div>`; }
     const cs = constancia();
     h += `<div class="card"><h3>Constancia (últimos 7 días)</h3>${cs.length ? `<table class="tbl"><thead><tr><th>Operador</th><th>Completos</th><th>Total</th></tr></thead><tbody>${cs.map(r => `<tr><td>${esc(r.name)}</td><td class="n">${r.ok}</td><td class="n">${r.total}</td></tr>`).join('')}</tbody></table>` : '<div class="muted sm">Sin registros esta semana.</div>'}</div>`;
   }
@@ -735,17 +754,19 @@ function vJefe() {
     <div class="card"><h3>Fusionar duplicado</h3><label class="f2" for="fa">Nombre duplicado (se reemplaza)</label><select class="in" id="fa"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><label class="f2" for="fb">Nombre correcto (se conserva)</label><select class="in" id="fb"><option value="">Elegir…</option>${mains.map(o => `<option>${esc(o.name)}</option>`).join('')}</select><button class="btn full" style="margin-top:8px" data-a="fusion">Fusionar</button></div>`;
   }
   if (S.jtab === 'rend') { if (!S.jr) S.jr = { fecha: slotAt(now()).fecha, h: slotAt(now()).h, docs: null, open: null, hist: {} }; h += jRend(); }
-  if (S.jtab === 'cfg') {
-    h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + rCfgCard() + ajustesCard() + repCard();
-    h += `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>
-    <div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>
-    <div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>1.7.3</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
-  }
-  if (S.jtab === 'exp') {
+  if (S.jtab === 'mat') h += matCard('Compuesto') + matCard('Reciclado') + matCard('Aditivo') + matCard('Pigmento') + matCard('Rechazado') + dupCard() + `<div class="card"><h3>Máquinas en instalación</h3><div class="muted sm" style="margin:2px 0 8px">No cuentan para el cumplimiento hasta que se quiten de aquí.</div><div class="row wrap">${MAQS.map(m => `<button class="chip" data-a="cinst" data-v="${m}" aria-pressed="${enInst(m)}">${m}</button>`).join('')}</div></div>`;
+  if (S.jtab === 'aju') h += ajustesCard() + repCard();
+  if (S.jtab === 'prodcat') h += rCfgCard() + gestHtml('prodcat');
+  if (S.jtab === 'mot') h += gestHtml('mot');
+  if (['pcorr', 'pcfg', 'pkeys', 'pres'].includes(S.jtab)) h += gestHtml(S.jtab);
+  if (S.jtab === 'pin') h += `<div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>`;
+  if (S.jtab === 'conx') h += `<div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>${VERSION}</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
+  if (S.jtab === 'exr') h += `<div class="card"><h3>Respaldo del Reporte de rendimiento</h3><div class="muted sm" style="margin:2px 0 8px">Descarga los reportes de rendimiento y su configuración (semáforo, estándar, largos). Solo el jefe puede descargarlo.</div><button class="btn full" data-a="expresp" data-v="rend">${ic('dl')} Descargar respaldo</button><div id="rsmsg" class="sm" style="margin-top:8px"></div></div>`;
+  if (S.jtab === 'exf') {
     const f = S.jf; h += `<div class="card"><h3>Exportar al Excel original${TQ('j-excel', 'Ayuda: exportar')}</h3><div class="muted sm" style="margin:2px 0 8px">Mismo diseño, colores y tabla que el libro actual, listo para auditoría y archivo.</div>
     <label class="f2" for="edia">Día (fecha del documento)</label><input class="in" id="edia" type="date" value="${f.fecha}"><button class="btn full" style="margin-top:8px" data-a="expdia">${ic('dl')} Exportar día (una hoja por máquina)</button></div>
     <div class="card"><label class="f2" style="margin-top:0" for="em">Máquina</label><select class="in" id="em">${MAQS.map(m => `<option ${m === f.maq ? 'selected' : ''}>${m}</option>`).join('')}</select><div class="row wrap"><div style="flex:1;min-width:130px"><label class="f2" for="ed">Desde</label><input class="in" id="ed" type="date" value="${f.desde}"></div><div style="flex:1;min-width:130px"><label class="f2" for="eh">Hasta</label><input class="in" id="eh" type="date" value="${f.hasta}"></div></div><button class="btn full" style="margin-top:8px" data-a="expmaq">${ic('dl')} Exportar máquina (rango de fechas)</button></div><div id="exmsg" class="sm"></div>`;
-    h += `<div class="card"><h3>Respaldo de datos</h3><div class="muted sm" style="margin:2px 0 8px">Descarga un archivo con todas las propuestas, el catálogo, los registros y los operadores. Sirve de respaldo y para revisar todo junto. No incluye el PIN ni el código de planta.</div><button class="btn full" data-a="expresp">${ic('dl')} Descargar respaldo de datos</button><div id="rsmsg" class="sm" style="margin-top:8px"></div></div>`;
+    h += `<div class="card"><h3>Respaldo de datos</h3><div class="muted sm" style="margin:2px 0 8px">Descarga un archivo con todas las propuestas, el catálogo, los registros y los operadores de Fichas de Parámetros. Sirve de respaldo y para revisar todo junto. No incluye el PIN ni el código de planta.</div><button class="btn full" data-a="expresp" data-v="fichas">${ic('dl')} Descargar respaldo de datos</button><div id="rsmsg" class="sm" style="margin-top:8px"></div></div>`;
   }
   return h + '</main>';
 }
@@ -756,7 +777,9 @@ async function cargarJ() {
     if (t === 'cat') { const maq = S.jf.maq; delete CATS[maq]; const [cat, props] = await Promise.all([getCatalogo(maq), store.query('propuestas', [['maq', '==', maq]])]); await loadOps(); S.jdata = { tab: 'cat', cat, props: props.filter(p => p.estado === 'pend') }; }
     if (t === 'pend') { const all = (await store.list('propuestas')).filter(p => p.estado === 'pend'); await loadOps(); S.jdata = { tab: 'pend', all }; }
     if (t === 'ope') await loadOps(true);
-    if (t === 'cfg') await loadStd();
+    if (['rcfg', 'prodcat', 'aju'].includes(t)) { await Promise.all([loadStd(), loadFicha()]); }
+    if (['pcfg', 'pkeys', 'pcorr'].includes(t)) await gestEnter(t);
+    if (t === 'mot') await loadFicha(true);
     if (t === 'rend') { if (!S.jr) S.jr = { fecha: slotAt(now()).fecha, h: slotAt(now()).h, docs: null, open: null, hist: {} }; return cargarRend(); }
   } catch (e) { toast('No se pudo cargar: ' + e.message); }
   paint();
@@ -764,17 +787,20 @@ async function cargarJ() {
 async function saveCat(cat, maq) { cat.rev = (cat.rev || 0) + 1; cat.upd = iso(); cat.by = S.jefe.name; delete cat.base; CATS[maq] = cat; await store.set('catalogo', maq, cat); }
 
 
-async function respaldo() {
+const RESP = { fichas: ['propuestas', 'catalogo', 'registros', 'operadores', 'justif', 'config'], rend: ['rendimiento', 'config'], prod: ['produccion', 'config'] };
+const CFG_DE = { fichas: id => !['rend', 'estandar', 'largos', 'cp'].includes(id), rend: id => ['rend', 'estandar', 'largos'].includes(id), prod: id => id === 'cp' };
+async function respaldo(tool) {
+  tool = tool || 'fichas';
   const msg = $('#rsmsg'), say = t => { if (msg) msg.innerHTML = t; };
   try {
-    say('Reuniendo datos…'); const out = { app: 'fichas-parametros', version: 1, generado: iso(), modo: store.mode, colecciones: {} };
-    for (const c of ['propuestas', 'catalogo', 'registros', 'operadores', 'justif', 'config', 'rendimiento']) {
+    say('Reuniendo datos…'); const out = { app: 'fichas-parametros', herramienta: tool, version: 1, generado: iso(), modo: store.mode, colecciones: {} };
+    for (const c of RESP[tool]) {
       let rows = await store.list(c);
-      if (c === 'config') rows = rows.map(r => { const x = { ...r }; delete x.pinHash; delete x.plantaHash; return x; });
+      if (c === 'config') rows = rows.filter(r => CFG_DE[tool](r.id)).map(r => { const x = { ...r }; delete x.pinHash; delete x.plantaHash; if (x.users) x.users = x.users.map(u => ({ ...u, hash: u.hash ? '(oculta)' : null })); return x; });
       out.colecciones[c] = rows; say('Reuniendo datos… ' + c + ' (' + rows.length + ')');
     }
     const n = Object.entries(out.colecciones).map(([k, v]) => k + ': ' + v.length).join(' · ');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' })); a.download = 'respaldo_fichas_' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' })); a.download = 'respaldo_' + ({ fichas: 'fichas', rend: 'rendimiento', prod: 'control_produccion' })[tool] + '_' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
     say(pill('ok', 'Listo', 'check') + ' Se descargó el respaldo (' + esc(n) + ')');
   } catch (e) { console.error(e); say(pill('bad', 'Error', 'alert') + ' ' + esc(e.message)); }
 }
@@ -834,6 +860,25 @@ async function loadStd(force) {
 }
 const stdOf = (m, c) => (STD && STD.std[m] && STD.std[m][c]) || null;
 const nomDe = c => PROD[c] || (STD && STD.nom && STD.nom[c]) || '';
+/* ---------- catálogo único de productos + motivos (compartidos por todas las herramientas) ---------- */
+let FICHA = {}, FOVER = {}, MOTL = null, FICHA_OK = false;
+const motivos = () => (MOTL && MOTL.length ? MOTL : MOTIVOS_DEF);
+async function loadFicha(force) {
+  if (FICHA_OK && !force) return;
+  try { FICHA = await getJSON('ficha.json'); } catch (e) { FICHA = {}; }
+  try { const o = await store.get('config', 'fichaOver'); FOVER = (o && o.c) || {}; } catch (e) { FOVER = {}; }
+  try { const m = await store.get('config', 'motivos'); MOTL = m && m.lista && m.lista.length ? m.lista : null; } catch (e) { }
+  FICHA_OK = true;
+}
+const fichaOf = c => { const b = FICHA[c], o = FOVER[c]; return b || o ? { ...(b || {}), ...(o || {}), ...(o ? { edit: 1 } : {}) } : undefined; };
+const fichaTodo = () => { const r = {}; new Set([...Object.keys(FICHA), ...Object.keys(FOVER)]).forEach(c => { r[c] = fichaOf(c); }); return r; };
+const stdTiene = (m, c) => !!stdOf(m, c);
+const uhOf = (m, c) => { const s = stdOf(m, c); if (!s) return null; const tp = tipoProd(m, nomDe(c)), u = stdUnidades(tp.tipo, tp.largo || LARGOS[c] || 0, s); return u && u.uh > 0 ? u.uh : null; };
+const pesoOf = c => { const fi = fichaOf(c); if (fi && fi.pv > 0) return fi.pv; for (const m of Object.keys((STD && STD.std) || {})) { const s = STD.std[m][c]; if (s) return s[1]; } return 0; };
+const saveMotivos = async l => { await store.set('config', 'motivos', { lista: l, at: iso(), por: S.jefe ? S.jefe.name : '' }); MOTL = l; };
+const saveFichaOver = async (c, o) => { FOVER = { ...FOVER, [c]: o }; await store.set('config', 'fichaOver', { c: FOVER, at: iso() }); };
+// Estándar según el material del reporte: las u/h estándar NO cambian; con reciclado cambia el peso esperado (y los kg/h derivados).
+const stdR = f => { const s = stdOf(f.maq, f.codigo); if (!s || f.mat !== 'rec' || f.tipo === 'rollo') return s; const fi = fichaOf(f.codigo); if (!fi || !(fi.pr > 0)) return s; return [s[0] * 1000 / s[1] * fi.pr / 1000, fi.pr]; };
 const semCls = x => x === 'v' ? 'ok' : x === 'a' ? 'warn' : x === 'r' ? 'bad' : 'mut';
 const semTxt = x => x === 'v' ? 'En rango' : x === 'a' ? 'Atención' : x === 'r' ? 'Crítico' : '—';
 const jorDe = f => f.esp ? 'E' : jornadaDe(f.h, f.fecha);
@@ -844,10 +889,10 @@ const rAjeno = () => slotAt(now()).h !== S.ses.h;
 const minsTurno = () => Math.max(0, Math.floor((now() - slotStart(now())) / 60000));
 function rFix(f) { const tp = tipoProd(f.maq, nomDe(f.codigo)); if (!f.tipoMan) f.tipo = tp.tipo; if (!f.largoMan) f.largo = tp.largo || LARGOS[f.codigo] || 0; f.lgAuto = !!tp.largo; }
 const conMuestra = m => MUESTRA_MAQS.includes(m);
-function rCalc(f) { return calcMaq({ maq: f.maq, tipo: f.tipo, largo: Number(f.largo) || 0, modo: f.modo, tmod: f.tmod, hebras: f.hebras, std: stdOf(f.maq, f.codigo) }); }
+function rCalc(f) { return calcMaq({ maq: f.maq, tipo: f.tipo, largo: Number(f.largo) || 0, modo: f.modo, tmod: f.tmod, hebras: f.hebras, std: stdR(f) }); }
 // Avisos de coherencia: hebras cuyo sobrepeso supera el límite (por defecto ±30 %) y la causa más probable.
 function rHint(f, x) {
-  const s = stdOf(f.maq, f.codigo); if (!s) return null; const r = calcHebra(f.tipo, Number(f.largo) || 0, x, s[1]); if (!r || r.sobre === null || Math.abs(r.sobre) <= (RCFG.guard || 30)) return null;
+  const s = stdR(f); if (!s) return null; const r = calcHebra(f.tipo, Number(f.largo) || 0, x, s[1]); if (!r || r.sobre === null || Math.abs(r.sobre) <= (RCFG.guard || 30)) return null;
   const pw = s[1], P = toNum(x.p), L = Number(f.largo) || 0; let t = `Sobrepeso de ${fsgn(r.sobre, 0)} %: revisa el peso, el largo y el código del producto.`;
   if (f.tipo === 'rollo') { if (f.modo === 'c' && P / pw >= .6 && P / pw <= 1.6) t = 'El peso ingresado se parece al de 1 metro. Si pesaste un trozo, cambia a «Muestra».'; else if (L && r.peso / pw >= .7 * L && r.peso / pw <= 1.4 * L) t = f.modo === 's' ? 'El peso parece el del rollo completo, pero el estándar es por metro. Si pesaste el rollo entero, cambia a «Completo».' : 'El peso parece mayor al rollo completo. Revisa el largo del rollo.'; }
   else if (f.modo === 'c' && r.sobre < 0) t = 'El peso es muy bajo para una unidad completa. Si pesaste un trozo, cambia a «Muestra».';
@@ -895,11 +940,11 @@ function vRhoy() {
 async function abrirRend(m) {
   S.busy = true; paint();
   try {
-    await loadStd(); const sl = rSlot(), id = `${m}_${sl.fecha}_${sl.h}`;
+    await Promise.all([loadStd(), loadFicha()]); const sl = rSlot(), id = `${m}_${sl.fecha}_${sl.h}`;
     const [ex, hist] = await Promise.all([store.get('rendimiento', id), store.query('rendimiento', [['maq', '==', m]])]);
     const last = hist.filter(d => d.id !== id && d.codigo).sort((a, b) => (b.actualizado || '').localeCompare(a.actualizado || ''))[0];
     const hs = hebrasDe(m);
-    const f = { id, maq: m, fecha: sl.fecha, h: sl.h, ex, estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', obs: ex ? ex.obs || '' : '', codigo: ex ? ex.codigo || '' : '', sug: false,
+    const f = { id, maq: m, fecha: sl.fecha, h: sl.h, ex, mat: ex && ex.mat === 'rec' ? 'rec' : 'vir', estado: ex ? ex.estado : 'prod', motivo: ex ? ex.motivo || '' : '', obs: ex ? ex.obs || '' : '', codigo: ex ? ex.codigo || '' : '', sug: false,
       esp: !!ex && ex.jornada === 'E', tipo: ex ? ex.tipo : 'tubo', largo: ex ? ex.largo || 0 : 0, modo: ex && ex.modo ? ex.modo : 'c', tmod: ex && ex.tmod ? ex.tmod : 'm', conf: !!ex && !!ex.conf, largoMan: !!ex && !!ex.largo, tipoMan: !!ex && !!ex.tipoMan,
       hebras: hs.map((_, i) => ex && ex.hebras && ex.hebras[i] ? { t: String(ex.hebras[i].t ?? ''), p: String(ex.hebras[i].p ?? ''), lm: String(ex.hebras[i].lm ?? ''), off: !!ex.hebras[i].off } : { t: '', p: '', lm: '', off: false }), hist, ro: !!ex && opName(ex.operador) !== opName(S.ses.n) && !S.jefe };
     if (!ex) rFix(f); else f.lgAuto = !!tipoProd(f.maq, nomDe(f.codigo)).largo; S.rf = f; S.view = 'rreg';
@@ -911,15 +956,21 @@ function rCodMsg(f) {
   const nom = nomDe(c); if (!nom) return c.length >= 5 ? pill('bad', 'No existe en la base de productos', 'alert') : '<span class="muted">Sigue digitando…</span>';
   return pill('ok', 'Existe', 'check') + ` <b>${esc(nom)}</b>${f.sug ? '<div class="muted sm" style="margin-top:4px">Mismo producto del último reporte de esta máquina. Cámbialo si hoy corre otro.</div>' : ''}`;
 }
+function matHtml(f) {
+  const fi = fichaOf(f.codigo), pr = fi && fi.pr > 0 && f.tipo !== 'rollo';
+  return `<div style="margin-top:10px"><div class="row sp"><b class="sm">Material de este reporte${TQ('r-mat', 'Ayuda: material')}</b></div><div class="seg" style="margin-top:6px" role="group" aria-label="Material"><button data-r="mat" data-v="vir" aria-pressed="${f.mat !== 'rec'}">Virgen / compuesto</button><button data-r="mat" data-v="rec" aria-pressed="${f.mat === 'rec'}">Reciclado</button></div>
+  ${f.mat === 'rec' ? (pr ? `<div class="muted sm" style="margin-top:4px">Peso esperado con reciclado: <b>${fmt(fi.pr, 1)} g</b> (virgen: ${fmt(fi.pv || (stdOf(f.maq, f.codigo) || [0, 0])[1], 1)} g). Las unidades por hora estándar no cambian.</div>` : '<div class="muted sm" style="margin-top:4px">Este producto no tiene peso de reciclado en la ficha: se usa el peso estándar.</div>') : ''}</div>`;
+}
 function rStdHtml(f) {
   if (!nomDe(f.codigo)) return '';
-  const s = stdOf(f.maq, f.codigo);
+  const s = stdR(f);
   if (!s) return `<div class="banner warn">${ic('alert')}<div><b>Este producto no tiene estándar en ${f.maq}</b>Puedes reportar igual (se calcula u/h y k/h). Se avisará al jefe para corregirlo.</div></div>`;
   const u = stdUnidades(f.tipo, Number(f.largo) || 0, s), n = hebrasDe(f.maq).length, jo = jorDe(f), rollo = f.tipo === 'rollo';
   const metas = JORNADAS.map(j => { const t = u.uh ? Math.round(u.uh * j[2]) : null; return `<div class="meta${j[0] === jo ? ' on' : ''}"><span>${j[1]} · ${hrsLabel(j[2])} h</span><b>${t === null ? '—' : fmt(t, 0) + ' ' + (rollo ? 'rollos' : 'u')}</b></div>`; }).join('');
   return `<div class="card stdc"><div class="row sp"><h3>Estándar de esta línea</h3>${pill('mut', f.tipo === 'rollo' ? 'Rollo' : f.tipo === 'tira' ? 'Tira' : 'Tubo')}</div>
   <div class="stdbig"><b>${fmt(u.uh, 1)}</b><span>${rollo ? 'rollos/h' : 'u/h'}</span>${rollo ? `<b style="margin-left:14px">${fmt(u.mh, 0)}</b><span>m/h</span>` : ''}</div>
   <div class="sm muted">${fmt(u.kh, 0)} kg/h · peso estándar ${fmt(u.pw, 1)} g${rollo ? ' por metro' : ''}${n > 1 ? ` · por hebra ≈ ${fmt(u.uh ? u.uh / n : null, 1)} ${rollo ? 'r/h' : 'u/h'} (${n} hebras)` : ''}</div>
+  ${matHtml(f)}
   <div class="metas-t">Meta según jornada <span>(unidades por turno)</span></div><div class="metas">${metas}</div>
   <div class="row" style="margin-top:8px"><button class="chip" data-r="esp" aria-pressed="${!!f.esp}">Turno especial (12 h)</button><span class="sm muted">${f.h === 'M' && jo === 'S' ? 'Sábado: se usa 5,5 h' : 'Meta resaltada = tu jornada'}</span></div></div>`;
 }
@@ -927,14 +978,14 @@ const RING = 2 * Math.PI * 44;
 const gauge = (pct, sem) => { const has = pct !== null && pct !== undefined, v = has ? Math.max(0, Math.min(pct, 100)) : 0; return `<div class="gauge g-${sem || 'n'}${has && pct > 100 ? ' over' : ''}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="gb" cx="60" cy="60" r="44"/><circle class="gf" cx="60" cy="60" r="44" transform="rotate(-90 60 60)" style="stroke-dasharray:${RING.toFixed(1)};stroke-dashoffset:${(RING * (1 - v / 100)).toFixed(1)}"/></svg><div class="gv"><b>${has ? Math.round(pct) + ' %' : '—'}</b><span>del estándar</span></div></div>`; };
 function rHebraRes(f, i) {
   const x = f.hebras[i]; if (x.off) return '<span class="muted">No produce: no suma al total.</span>';
-  const s = stdOf(f.maq, f.codigo), r = calcHebra(f.tipo, Number(f.largo) || 0, { ...x, modo: f.modo, tmod: f.tmod }, s ? s[1] : 0);
+  const s = stdR(f), r = calcHebra(f.tipo, Number(f.largo) || 0, { ...x, modo: f.modo, tmod: f.tmod }, s ? s[1] : 0);
   if (!r) return '<span class="muted">Escribe tiempo y peso para ver el resultado.</span>';
   const so = r.sobre === null ? '' : ` · <b style="color:var(--${Math.abs(r.sobre) <= RCFG.sobre ? 'ok' : Math.abs(r.sobre) <= RCFG.sobreRojo ? 'warn' : 'bad'})">sobrepeso ${fsgn(r.sobre)} %</b>`;
   const pr = f.modo === 's' ? `<div class="sm muted">Peso real calculado: <b>${f.tipo === 'rollo' ? fmt(r.peso, 1) + ' g/m · ' + fmt(r.pesoU / 1000, 2) + ' kg el rollo' : fmt(r.peso, 0) + ' g · ' + fmt(r.peso / 1000, 2) + ' kg'}</b></div>` : '';
   return (f.tipo === 'rollo' ? `<b>${fmt(r.rh, 2)}</b> r/h · ${fmt(r.mh, 0)} m/h · ${fmt(r.kh, 1)} kg/h${so}` : `<b>${fmt(r.uh, 1)}</b> u/h · ${fmt(r.kh, 1)} kg/h${so}`) + pr + (f.modo === 's' && f.tipo !== 'rollo' && r.teq ? `<div class="sm muted">Tiempo por unidad equivalente: <b>${fmt(r.teq, 1)} s</b></div>` : '');
 }
 function rResHtml(f) {
-  const c = rCalc(f), s = stdOf(f.maq, f.codigo), sem = semaforo(c, RCFG), u = s ? stdUnidades(f.tipo, Number(f.largo) || 0, s) : null, rollo = f.tipo === 'rollo';
+  const c = rCalc(f), s = stdR(f), sem = semaforo(c, RCFG), u = s ? stdUnidades(f.tipo, Number(f.largo) || 0, s) : null, rollo = f.tipo === 'rollo';
   if (!c.nAct) return `<div class="card"><h3>Resultado de la línea</h3><div class="muted sm">Aparece aquí apenas llenes tiempo y peso.</div></div>`;
   const an = rAnoms(f), anH = an.length ? `<div class="banner bad" role="alert">${ic('alert')}<div><b>Revisa esta medición${TQ('l-aviso', 'Ayuda: por qué pide confirmar')}</b>${esc(an[0])}<div style="margin-top:8px"><button class="chip" data-r="conf" aria-pressed="${!!f.conf}">Confirmo que la medición es correcta</button></div></div></div>` : '';
   const msg = !s ? 'Sin estándar: se registra pero no se evalúa.' : sem.all === 'v' ? (c.pct !== null && c.pct > 130 ? `Rendimiento ${Math.round(c.pct)} %: muy sobre el estándar. Confirma el tiempo, el código del producto y el número de hebras.` : 'Línea dentro del estándar.') : [c.pct !== null && sem.r !== 'v' ? `Rendimiento ${sem.r === 'r' ? 'bajo' : 'algo bajo'} el estándar (${Math.round(c.pct)} %).` : '', c.sobre !== null && sem.s !== 'v' ? (c.sobre > 0 ? `Sobrepeso de ${fsgn(c.sobre)} %: producto más pesado que el estándar.` : `Peso bajo el estándar (${fsgn(c.sobre)} %).`) : ''].filter(Boolean).join(' ');
@@ -949,7 +1000,7 @@ function vRreg() {
   h += `<div class="card"><label class="f2" style="margin-top:0" for="rcod">Código de producto</label><input class="in" id="rcod" data-ri="cod" inputmode="numeric" autocomplete="off" ${ro} value="${esc(f.codigo)}"><div id="rcodmsg" style="margin-top:6px">${rCodMsg(f)}</div></div>`;
   h += `<div class="seg" role="group" aria-label="Estado de la línea"><button data-r="est" data-v="prod" ${ro} aria-pressed="${f.estado === 'prod'}">Produciendo</button><button data-r="est" data-v="det" ${ro} aria-pressed="${f.estado === 'det'}">Detenida</button></div>`;
   if (f.estado === 'det') {
-    return h + `<div class="card"><h3>Motivo de la detención</h3><div class="sel-list">${MOTIVOS.map(m => `<button class="mrow" ${ro} data-r="mot" data-v="${esc(m)}" aria-pressed="${f.motivo === m}" style="${f.motivo === m ? 'border-color:var(--accent);background:var(--navy-tint)' : ''}"><span class="mmid"><b>${esc(m)}</b></span>${f.motivo === m ? pill('ok', '', 'check') : ''}</button>`).join('')}</div></div><button class="btn full" data-r="save" ${ro} ${f.motivo ? '' : 'disabled style="opacity:.5"'}>Guardar estado de la línea</button></main>`;
+    return h + `<div class="card"><h3>Motivo de la detención</h3><div class="sel-list">${motivos().map(m => `<button class="mrow" ${ro} data-r="mot" data-v="${esc(m)}" aria-pressed="${f.motivo === m}" style="${f.motivo === m ? 'border-color:var(--accent);background:var(--navy-tint)' : ''}"><span class="mmid"><b>${esc(m)}</b></span>${f.motivo === m ? pill('ok', '', 'check') : ''}</button>`).join('')}</div></div><button class="btn full" data-r="save" ${ro} ${f.motivo ? '' : 'disabled style="opacity:.5"'}>Guardar estado de la línea</button></main>`;
   }
   h += `<div id="rstd">${rStdHtml(f)}</div>`;
   const cr = CON_ROLLOS.includes(f.maq), cm = conMuestra(f.maq), sol = ROLLO_SOLO.includes(f.maq), muestra = cm && f.modo === 's', needL = rollo || muestra;
@@ -964,7 +1015,7 @@ function vRreg() {
   }
   hs.forEach((nm, i) => { const x = f.hebras[i];
     h += `<div class="card hb" id="hb_${i}"><div class="row sp"><h3>${hs.length > 1 ? 'Hebra ' + esc(nm) : 'Medición'}</h3>${hs.length > 1 ? `<button class="chip" data-r="off" data-i="${i}" ${ro} aria-pressed="${!!x.off}">No produce</button>` : ''}</div>`;
-    if (!x.off) { const ex0 = stdOf(f.maq, f.codigo), pw = ex0 ? ex0[1] : 0, L = Number(f.largo) || 0;
+    if (!x.off) { const ex0 = stdR(f), pw = ex0 ? ex0[1] : 0, L = Number(f.largo) || 0;
       const esp = rEsp(f);
       h += `<div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1"><label class="f2" style="margin-top:6px" for="rt_${i}">${rollo ? (f.tmod === 'r' ? 'Tiempo del rollo (s)' : 'Tiempo de 1 metro (s)') : muestra ? 'Tiempo de la muestra (s)' : 'Tiempo por unidad (s)'}</label><input class="in rin" id="rt_${i}" data-ri="t" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.t)}" placeholder="s"></div>
       <div style="flex:1"><label class="f2" style="margin-top:6px" for="rp_${i}">${muestra ? 'Peso de la muestra (g)' : rollo ? 'Peso del rollo (g)' : 'Peso real (g)'}</label><input class="in rin" id="rp_${i}" data-ri="p" data-i="${i}" inputmode="decimal" ${ro} value="${esc(x.p)}" placeholder="g"></div></div>
@@ -976,7 +1027,7 @@ function vRreg() {
   return h;
 }
 function rEsp(f) {
-  const ex0 = stdOf(f.maq, f.codigo), pw = ex0 ? ex0[1] : 0, L = Number(f.largo) || 0, rollo = f.tipo === 'rollo', muestra = conMuestra(f.maq) && f.modo === 's';
+  const ex0 = stdR(f), pw = ex0 ? ex0[1] : 0, L = Number(f.largo) || 0, rollo = f.tipo === 'rollo', muestra = conMuestra(f.maq) && f.modo === 's';
   return !pw ? '' : rollo ? (muestra ? `Esperado ≈ ${fmt(pw, 0)} g por cada metro de la muestra` : `Esperado ≈ ${fmt(pw * L, 0)} g el rollo completo (${fmt(pw, 0)} g/m × ${L || '?'} m)`) : (muestra ? `Esperado ≈ ${fmt(pw / (L || 1) / 1000 * 1000, 0)} g por cada metro de la muestra` : `Esperado ≈ ${fmt(pw, 0)} g por unidad`);
 }
 function updR() {
@@ -988,9 +1039,9 @@ function updR() {
 }
 async function guardarRend() {
   const f = S.rf; if (f.estado === 'prod' && !rOk(f)) return toast('Faltan datos por completar'); if (f.estado === 'det' && !f.motivo) return toast('Elige el motivo');
-  const s = stdOf(f.maq, f.codigo), jo = jorDe(f), u = s ? stdUnidades(f.tipo, Number(f.largo) || 0, s) : null, c = f.estado === 'prod' ? rCalc(f) : null, sem = c ? semaforo(c, RCFG) : { all: null, r: null, s: null }, ex = f.ex, mins = minsTurno();
+  const s = stdR(f), jo = jorDe(f), u = s ? stdUnidades(f.tipo, Number(f.largo) || 0, s) : null, c = f.estado === 'prod' ? rCalc(f) : null, sem = c ? semaforo(c, RCFG) : { all: null, r: null, s: null }, ex = f.ex, mins = minsTurno();
   const doc = { maq: f.maq, nave: NAVES.find(n => n.ms.includes(f.maq)).n, fecha: f.fecha, h: f.h, turno: S.ses.t, operador: S.ses.n, estado: f.estado, motivo: f.estado === 'det' ? f.motivo : '', obs: f.obs || '', codigo: f.codigo, nombre: nomDe(f.codigo),
-    jornada: jo, horas: HORAS[jo], tipo: f.tipo, tipoMan: !!f.tipoMan, largo: Number(f.largo) || 0, modo: conMuestra(f.maq) ? f.modo : 'c', tmod: f.tipo === 'rollo' ? f.tmod : 'm', anom: f.estado === 'prod' && rAnoms(f).length > 0, conf: !!f.conf,
+    jornada: jo, horas: HORAS[jo], tipo: f.tipo, tipoMan: !!f.tipoMan, largo: Number(f.largo) || 0, modo: conMuestra(f.maq) ? f.modo : 'c', tmod: f.tipo === 'rollo' ? f.tmod : 'm', anom: f.estado === 'prod' && rAnoms(f).length > 0, conf: !!f.conf, mat: f.mat === 'rec' ? 'rec' : 'vir',
     hebras: f.estado === 'prod' ? f.hebras.map(x => ({ t: normNum(x.t), p: normNum(x.p), lm: normNum(x.lm), off: !!x.off })) : [],
     calc: c ? { uh: c.uh, rh: c.rh, mh: c.mh, kh: c.kh, sobre: c.sobre, sobreMax: c.sobreMax, pct: c.pct, n: c.n, nAct: c.nAct } : null,
     std: s ? { kh: s[0], pw: s[1], uh: u ? u.uh : null, mh: u ? u.mh : null, meta: u && u.uh ? u.uh * HORAS[jo] : null } : null, sinStd: f.estado === 'prod' && !s,
@@ -1057,6 +1108,7 @@ document.addEventListener('click', async e => {
     if (a === 'est' && f) { f.estado = v; return paint(); }
     if (a === 'mot' && f) { f.motivo = v; return paint(); }
     if (a === 'esp' && f) { f.esp = !f.esp; S._rstd = true; return paint(); }
+    if (a === 'mat' && f) { f.mat = v; f.conf = false; S._rstd = true; return paint(); }
     if (a === 'tipo' && f) { f.tipo = v; f.tipoMan = true; if (!Number(f.largo) || !f.largoMan) f.largo = tipoProd(f.maq, nomDe(f.codigo)).largo || LARGOS[f.codigo] || 0; f.conf = false; return paint(); }
     if (a === 'modo' && f) { f.modo = v; f.conf = false; return paint(); }
     if (a === 'tmod' && f) { f.tmod = v; return paint(); }
@@ -1102,19 +1154,20 @@ function html() {
   if (S.busy && v !== 'reg') b = vBoot();
   else if (v === 'boot') b = vBoot(); else if (v === 'nocfg') b = vNoCfg(); else if (v === 'setup') b = vSetup();
   else if (['hoy', 'reg', 'rhoy', 'rreg'].includes(v) && !S.ses) b = vIdent();
-  else if (v === 'hoy') b = vHoy(); else if (v === 'reg') b = vReg(); else if (v === 'rhoy') b = vRhoy(); else if (v === 'rreg') b = vRreg(); else if (v === 'cons') b = vCons(); else if (v === 'jefe') b = vJefe(); else b = vBoot();
+  else if (v === 'hoy') b = vHoy(); else if (v === 'reg') b = vReg(); else if (v === 'rhoy') b = vRhoy(); else if (v === 'rreg') b = vRreg(); else if (v === 'cons') b = vCons(); else if (v === 'cp') b = vCp(bar); else if (v === 'jefe') b = vJefe(); else b = vBoot();
   return banners() + b;
 }
 function paint() {
   const a = $('#app'), sx = scrollY, keep = {}; ['jn', 'jp', 'sp1', 'sp2', 'sc', 'cq', 'idc', 'nm_Compuesto', 'nm_Reciclado', 'nlab'].forEach(i => { const e = $('#' + i); if (e) keep[i] = e.value; });
   const tbOld = $('.tabs'), tbX = tbOld ? tbOld.scrollLeft : 0;
   if (S._keep) a.classList.remove('enter'); a.innerHTML = html(); Object.keys(keep).forEach(i => { const e = $('#' + i); if (e && !e.value) e.value = keep[i]; });
-  const nav = $('#nav'), show = ['hoy', 'reg', 'rhoy', 'rreg', 'cons', 'jefe'].includes(S.view) && !(['hoy', 'reg', 'rhoy', 'rreg'].includes(S.view) && !S.ses); nav.hidden = !show; $('#navin').innerHTML = navHtml();
+  const nav = $('#nav'), show = ['hoy', 'reg', 'rhoy', 'rreg', 'cp', 'cons', 'jefe'].includes(S.view) && !(['hoy', 'reg', 'rhoy', 'rreg'].includes(S.view) && !S.ses); nav.hidden = !show; $('#navin').innerHTML = navHtml();
   { const tb = $('.tabs'); if (tb) { tb.scrollLeft = tbX; const on = tb.querySelector('[aria-pressed="true"]'); if (on) { const tr = tb.getBoundingClientRect(), orr = on.getBoundingClientRect(), l = orr.left - tr.left + tb.scrollLeft; if (orr.left < tr.left + 8 || orr.right > tr.right - 8) tb.scrollLeft = Math.max(0, l - (tb.clientWidth - on.offsetWidth) / 2); } } }
   if (S._keep) { scrollTo(0, sx); S._keep = false; }
   if (window.Tutor) Tutor.refresh();
 }
-function go(v) { if (v === 'hoy' || v === 'rhoy') S.after = v; S.view = v; S.setupErr = ''; if (v !== 'reg') S.form = null; if (v !== 'rreg') S.rf = null; if (v === 'hoy') ensureHoy(); if (v === 'rhoy') ensureRend(); paint(); { const ap = $('#app'); ap.classList.remove('enter'); void ap.offsetWidth; ap.classList.add('enter'); clearTimeout(S._entT); S._entT = setTimeout(() => ap.classList.remove('enter'), 900); } scrollTo(0, 0); if (v === 'jefe' && S.jefe) cargarJ(); if (v === 'cons') loadOps(); }
+function go(v) { if (v === 'hoy' || v === 'rhoy') S.after = v; S.view = v; S.setupErr = ''; if (v !== 'reg') S.form = null; if (v !== 'rreg') S.rf = null; if (v === 'hoy') ensureHoy(); if (v === 'rhoy') ensureRend(); if (v === 'cp') cpOpen(); paint(); { const ap = $('#app'); ap.classList.remove('enter'); void ap.offsetWidth; ap.classList.add('enter'); clearTimeout(S._entT); S._entT = setTimeout(() => ap.classList.remove('enter'), 900); } scrollTo(0, 0); if (v === 'jefe' && S.jefe) cargarJ(); if (v === 'cons') loadOps(); }
+function cpOpen() { Promise.all([loadStd(), loadFicha()]).then(() => { if (S.view === 'cp') { S._keep = true; paint(); } }); cpEnter(); }
 async function ensureHoy() {
   S.unsub.forEach(u => u()); S.unsub = [];
   if (!S.ses) return; await loadOps();
@@ -1130,6 +1183,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, v = b.dataset.v, f = S.form;
   try {
     if (a === 'go') return go(v);
+    if (a.startsWith('cp:')) return cpClick(a, b);
+    if (a === 'jg') { S.jgrp = S.jgrp === v ? '' : v; if (S.jgrp) { const g = JG.find(x => x.id === S.jgrp); if (!g.tabs.some(t => t[0] === S.jtab)) { S.jtab = g.tabs[0][0]; S.jdata = null; S.modal = null; paint(); return cargarJ(); } } return paint(); }
     if (a === 'prac') return abrirReg(pracMaq(), true);
     if (a === 'panel') return void (location.href = KPI_URL);
     if (a === 'theme') { const nt = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = nt; try { localStorage.setItem('planta_theme', nt); } catch (e) { } return paint(); }
@@ -1298,7 +1353,7 @@ document.addEventListener('click', async e => {
     if (a === 'cprueba') { const el = $('#pr'); el.textContent = 'Probando…'; try { el.innerHTML = pill('ok', 'OK', 'check') + ' ' + esc(await store.prueba()); } catch (err) { el.innerHTML = `<div class="err">${esc(err.message)}<br>${esc(err.code || '')}</div>`; } return; }
     if (a === 'expdia') return exportar('dia');
     if (a === 'expmaq') return exportar('maq');
-    if (a === 'expresp') return respaldo();
+    if (a === 'expresp') return respaldo(v || 'fichas');
   } catch (err) { console.error(err); toast('Algo falló: ' + err.message); }
 });
 document.addEventListener('input', e => {
@@ -1320,7 +1375,7 @@ document.addEventListener('change', e => {
   if (f && t.dataset && (t.dataset.tv !== undefined || t.dataset.tp !== undefined || t.dataset.ad || t.dataset.dv)) return;
   if (f && t.dataset && t.dataset.k && t.tagName === 'INPUT') {
     const k = t.dataset.k; const nv = normNum(t.value); if (nv !== t.value) { t.value = nv; (f.vals[k] || (f.vals[k] = {})).v = nv; updCounts(); }
-    const pp = f.cat.puntos.find(q => q.k === k), w = $('#w_' + k);
+    const pp = f.cat.puntos.find(q => q.k === k), w = $('#w_' + k); { const fw = $('#fw'); if (fw) { const m = formAviso(f); fw.hidden = !m; fw.textContent = m; } }
     if (pp && pp.vac) { const c = vacChk(t.value); if (!c.ok && String(t.value).trim() !== '') { vacAviso(k, c, t.value); return; } }
     const r = pp && pp.noanom ? null : esAnormal(t.value, pp && pp.vac ? (f.hist[k] || []).map(h => -Math.abs(h)) : f.hist[k]);
     if (w && r && f.anom[k] !== 'ok') { w.hidden = false; w.innerHTML = `Valor anormal para esta máquina. ¿Confirmas? (lo habitual está cerca de ${Math.round(r.m * 100) / 100})<div class="row"><button class="btn sm" data-a="confirm" data-k="${k}">Confirmar</button><button class="btn ghost sm" data-a="fix" data-k="${k}">Corregir</button></div>`; } else if (w) w.hidden = true;
@@ -1340,16 +1395,28 @@ document.addEventListener('change', e => {
 addEventListener('online', paint); addEventListener('offline', paint);
 
 /* ---------- arranque ---------- */
+/* ----- Jefe: grupos por herramienta (cada una con su «Gestión») ----- */
+const JG = [
+  { id: 'fichas', t: 'Fichas de Parámetros', ic: 'clip', tabs: [['cump', 'Cumplimiento'], ['pend', 'Pendientes'], ['cat', 'Catálogo'], ['mat', 'Materiales e instalación'], ['aju', 'Ajustes acordados'], ['exf', 'Exportar y respaldo']] },
+  { id: 'rend', t: 'Reporte de rendimiento', ic: 'gauge', tabs: [['rend', 'Reportes y correcciones'], ['exr', 'Respaldo']] },
+  { id: 'prod', t: 'Control de producción', ic: 'box', tabs: [['pcorr', 'Correcciones'], ['pcfg', 'Configuración'], ['pkeys', 'Claves'], ['pres', 'Respaldo']] },
+  { id: 'gen', t: 'Ajustes generales', ic: 'lock', tabs: [['ope', 'Operadores'], ['mot', 'Motivos'], ['prodcat', 'Estándares y productos'], ['pin', 'PIN y código de planta'], ['conx', 'Conexión']] },
+];
+function irGestion(g) { const grp = JG.find(x => x.id === g) || JG[0]; S.jgrp = grp.id; S.jtab = grp.tabs[0][0]; S.jdata = null; S.modal = null; go('jefe'); if (S.jefe) cargarJ(); }
+initCtrl({ S, store: () => store, esc, ic, bar, pill, TQ, toast, paint, now, iso, guardar, RCFG: () => RCFG, uhOf, pesoOf, nomDe, fichaOf, fichaTodo, stdTiene, motivos, saveMotivos, saveFichaOver, irGestion, respaldoTool: respaldo });
+document.addEventListener('input', e => { const t = e.target; if (t && t.dataset && t.dataset.cp !== undefined && S.view !== 'x') { if (/^(gpq)$/.test(t.dataset.cp)) return gestInput(t); cpInput(t); } });
+document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.cp !== undefined) cpChange(t); });
+document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) flushPend(); }, 300));
 (async function () {
   paint();
   try {
     [store, CAT0, PROD] = await Promise.all([abrirAlmacen(), getJSON('catalog.json'), getJSON('products.json')]);
     CFG = await store.get('config', 'main'); S.ses = loadSes();
     if (!CFG) S.view = (store.mode === 'demo' || location.hash === '#setup') ? 'setup' : 'nocfg'; else { S.view = new URLSearchParams(location.search).get('v') || 'hoy'; await loadOps(); }
-    if (S.view === 'hoy') await ensureHoy(); if (S.view === 'rhoy' || S.view === 'rreg') { S.after = 'rhoy'; S.view = 'rhoy'; await ensureRend(); }
+    if (S.view === 'hoy') await ensureHoy(); if (S.view === 'rhoy' || S.view === 'rreg') { S.after = 'rhoy'; S.view = 'rhoy'; await ensureRend(); } if (S.view === 'cp') cpOpen();
   } catch (e) { console.error(e); $('#app').innerHTML = `<main><div class="err">No se pudo iniciar la app: ${esc(e.message)}</div></main>`; return; }
-  if (window.Tutor) Tutor.init({ app: 'fichas', tours: TOURS, lessons: LESSONS, intro: 't-fichas', isJefe: () => !!S.jefe, visible: () => ['hoy', 'rhoy', 'cons', 'jefe'].includes(S.view) && (!!S.ses || ['cons', 'jefe'].includes(S.view)), fabBottom: () => 74, ready: () => !!S.ses && S.view === 'hoy', goto: v => { if (v === 'prac') return abrirReg(pracMaq(), true); if (v === 'jefe' && !S.jefe) return; if (S.view === 'reg' && S.form && S.form.prac) S.form = null; go(v); } });
-  try { const NV = '1.7.3', had = localStorage.getItem('tutor_v1_fichas'); if (localStorage.getItem('fichas_nov') !== NV) { localStorage.setItem('fichas_nov', NV); if (had) { let n = 0; const iv = setInterval(() => { if (++n > 40) return clearInterval(iv); if (window.Tutor && S.ses && S.view === 'hoy' && !document.querySelector('.tu-layer:not([hidden])')) { clearInterval(iv); Tutor.lesson('n-173'); } }, 1500); } } } catch (e) { }
+  if (window.Tutor) Tutor.init({ app: 'fichas', tours: TOURS, lessons: LESSONS, intro: 't-fichas', isJefe: () => !!S.jefe, visible: () => ['hoy', 'rhoy', 'cp', 'cons', 'jefe'].includes(S.view) && (!!S.ses || ['cp', 'cons', 'jefe'].includes(S.view)), fabBottom: () => 74, ready: () => !!S.ses && S.view === 'hoy', goto: v => { if (v === 'prac') return abrirReg(pracMaq(), true); if (v === 'jefe' && !S.jefe) return; if (S.view === 'reg' && S.form && S.form.prac) S.form = null; go(v); } });
+  try { const NV = VERSION, had = localStorage.getItem('tutor_v1_fichas'); if (localStorage.getItem('fichas_nov') !== NV) { localStorage.setItem('fichas_nov', NV); if (had) { let n = 0; const iv = setInterval(() => { if (++n > 40) return clearInterval(iv); if (window.Tutor && S.ses && S.view === 'hoy' && !document.querySelector('.tu-layer:not([hidden])')) { clearInterval(iv); Tutor.lesson('n-180'); } }, 1500); } } } catch (e) { }
   paint();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
