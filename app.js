@@ -8,7 +8,7 @@ import { vCp, cpClick, cpInput, cpChange, cpEnter, flushPend } from './ctrl.js';
 import { gestHtml, gestClick, gestInput, gestEnter } from './cpdesv.js';
 import { MOTIVOS_DEF } from './prod.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const KPI_URL = 'https://mauricioflores1987.github.io/kpi-extrusion-turno3/';
 const COMPUESTOS_DEF = ['HIDRAULICO Virgen', 'San Gris Virgen', 'San Gris 40 PHR Oscuro', 'Colector Virgen', 'San Bco Virgen', 'Conduit Virgen 40 PHR', 'Antiquemante', 'Can Bco (tubo)', 'Can Café (tubo)', 'Manguera c/ Diox', 'Manguera s/ Diox', 'Can Bco (MQ140) F7', 'Can Bco (MQ140) F11', 'Manguera Galactica', 'Manguera Nivel', 'Can Cafe (MQ140)', 'Gris inyección', 'Blanco UV inyección', 'Blanco inyección'];
 const RECICLADOS_DEF = ['Sanitario blanco pulverizado', 'Colector pulverizado', 'Pulverizado conduit', 'Gris oscuro pulverizado', 'Sanitario gris oscuro pulverizado'];
@@ -203,7 +203,9 @@ const ICON = {
   pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', back: '<path d="M15 5l-7 7 7 7"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', clip: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>',
-  dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><path d="M4 17h2M18 17h2"/>', plus: '<path d="M12 5v14M5 12h14"/>', box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', chev: '<path d="M9 6l6 6-6 6"/>'
+  dl: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><path d="M4 17h2M18 17h2"/>', plus: '<path d="M12 5v14M5 12h14"/>', box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', chev: '<path d="M9 6l6 6-6 6"/>',
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>', inbox: '<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>', calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'
 };
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
@@ -758,7 +760,7 @@ function vJefe() {
   if (S.jtab === 'aju') h += ajustesCard() + repCard();
   if (S.jtab === 'prodcat') h += rCfgCard() + gestHtml('prodcat');
   if (S.jtab === 'mot') h += gestHtml('mot');
-  if (['pcorr', 'pcfg', 'pkeys', 'pres'].includes(S.jtab)) h += gestHtml(S.jtab);
+  if (['pcorr', 'pcfg', 'pmot', 'pkeys', 'pres'].includes(S.jtab)) h += gestHtml(S.jtab);
   if (S.jtab === 'pin') h += `<div class="card"><h3>PIN y código de planta</h3><label class="f2" for="npin">Nuevo PIN (déjalo vacío para no cambiarlo)</label><input class="in" id="npin" type="password" inputmode="numeric"><label class="f2" for="ncod">Nuevo código de planta (vacío = no cambiar)</label><input class="in" id="ncod"><button class="btn full" style="margin-top:8px" data-a="ccred">Guardar</button></div>`;
   if (S.jtab === 'conx') h += `<div class="card"><h3>Conexión</h3><div class="muted sm" style="margin:2px 0 8px">Versión <b>${VERSION}</b> · Modo: <b>${store.mode === 'cloud' ? 'Firebase (compartido)' : 'DEMO (solo este celular)'}</b></div><button class="btn sec full" data-a="cprueba">Probar conexión</button><div id="pr" class="sm" style="margin-top:8px"></div></div>`;
   if (S.jtab === 'exr') h += `<div class="card"><h3>Respaldo del Reporte de rendimiento</h3><div class="muted sm" style="margin:2px 0 8px">Descarga los reportes de rendimiento y su configuración (semáforo, estándar, largos). Solo el jefe puede descargarlo.</div><button class="btn full" data-a="expresp" data-v="rend">${ic('dl')} Descargar respaldo</button><div id="rsmsg" class="sm" style="margin-top:8px"></div></div>`;
@@ -778,7 +780,7 @@ async function cargarJ() {
     if (t === 'pend') { const all = (await store.list('propuestas')).filter(p => p.estado === 'pend'); await loadOps(); S.jdata = { tab: 'pend', all }; }
     if (t === 'ope') await loadOps(true);
     if (['rcfg', 'prodcat', 'aju'].includes(t)) { await Promise.all([loadStd(), loadFicha()]); }
-    if (['pcfg', 'pkeys', 'pcorr'].includes(t)) await gestEnter(t);
+    if (['pcfg', 'pkeys', 'pcorr', 'pmot'].includes(t)) await gestEnter(t);
     if (t === 'mot') await loadFicha(true);
     if (t === 'rend') { if (!S.jr) S.jr = { fecha: slotAt(now()).fecha, h: slotAt(now()).h, docs: null, open: null, hist: {} }; return cargarRend(); }
   } catch (e) { toast('No se pudo cargar: ' + e.message); }
@@ -874,6 +876,10 @@ const fichaOf = c => { const b = FICHA[c], o = FOVER[c]; return b || o ? { ...(b
 const fichaTodo = () => { const r = {}; new Set([...Object.keys(FICHA), ...Object.keys(FOVER)]).forEach(c => { r[c] = fichaOf(c); }); return r; };
 const stdTiene = (m, c) => !!stdOf(m, c);
 const uhOf = (m, c) => { const s = stdOf(m, c); if (!s) return null; const tp = tipoProd(m, nomDe(c)), u = stdUnidades(tp.tipo, tp.largo || LARGOS[c] || 0, s); return u && u.uh > 0 ? u.uh : null; };
+const largoDe = (m, c) => { const tp = tipoProd(m, nomDe(c)); return tp.largo || LARGOS[c] || 0; };
+const tipoDe = (m, c) => tipoProd(m, nomDe(c)).tipo;
+const largoAuto = (m, c) => !!tipoProd(m, nomDe(c)).largo;
+const saveLargo = async (c, l) => { l = Number(l); if (!(l > 0) || !c) return; LARGOS = { ...LARGOS, [c]: l }; try { await store.set('config', 'largos', { m: LARGOS, at: iso() }); } catch (e) { } };
 const pesoOf = c => { const fi = fichaOf(c); if (fi && fi.pv > 0) return fi.pv; for (const m of Object.keys((STD && STD.std) || {})) { const s = STD.std[m][c]; if (s) return s[1]; } return 0; };
 const saveMotivos = async l => { await store.set('config', 'motivos', { lista: l, at: iso(), por: S.jefe ? S.jefe.name : '' }); MOTL = l; };
 const saveFichaOver = async (c, o) => { FOVER = { ...FOVER, [c]: o }; await store.set('config', 'fichaOver', { c: FOVER, at: iso() }); };
@@ -1399,11 +1405,11 @@ addEventListener('online', paint); addEventListener('offline', paint);
 const JG = [
   { id: 'fichas', t: 'Fichas de Parámetros', ic: 'clip', tabs: [['cump', 'Cumplimiento'], ['pend', 'Pendientes'], ['cat', 'Catálogo'], ['mat', 'Materiales e instalación'], ['aju', 'Ajustes acordados'], ['exf', 'Exportar y respaldo']] },
   { id: 'rend', t: 'Reporte de rendimiento', ic: 'gauge', tabs: [['rend', 'Reportes y correcciones'], ['exr', 'Respaldo']] },
-  { id: 'prod', t: 'Control de producción', ic: 'box', tabs: [['pcorr', 'Correcciones'], ['pcfg', 'Configuración'], ['pkeys', 'Claves'], ['pres', 'Respaldo']] },
+  { id: 'prod', t: 'Control de producción', ic: 'box', tabs: [['pcorr', 'Correcciones'], ['pcfg', 'Configuración'], ['pmot', 'Motivos'], ['pkeys', 'Claves'], ['pres', 'Respaldo']] },
   { id: 'gen', t: 'Ajustes generales', ic: 'lock', tabs: [['ope', 'Operadores'], ['mot', 'Motivos'], ['prodcat', 'Estándares y productos'], ['pin', 'PIN y código de planta'], ['conx', 'Conexión']] },
 ];
 function irGestion(g) { const grp = JG.find(x => x.id === g) || JG[0]; S.jgrp = grp.id; S.jtab = grp.tabs[0][0]; S.jdata = null; S.modal = null; go('jefe'); if (S.jefe) cargarJ(); }
-initCtrl({ S, store: () => store, esc, ic, bar, pill, TQ, toast, paint, now, iso, guardar, RCFG: () => RCFG, uhOf, pesoOf, nomDe, fichaOf, fichaTodo, stdTiene, motivos, saveMotivos, saveFichaOver, irGestion, respaldoTool: respaldo });
+initCtrl({ largoDe, tipoDe, largoAuto, saveLargo, S, store: () => store, esc, ic, bar, pill, TQ, toast, paint, now, iso, guardar, RCFG: () => RCFG, uhOf, pesoOf, nomDe, fichaOf, fichaTodo, stdTiene, motivos, saveMotivos, saveFichaOver, irGestion, respaldoTool: respaldo });
 document.addEventListener('input', e => { const t = e.target; if (t && t.dataset && t.dataset.cp !== undefined && S.view !== 'x') { if (/^(gpq)$/.test(t.dataset.cp)) return gestInput(t); cpInput(t); } });
 document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.cp !== undefined) cpChange(t); });
 document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) flushPend(); }, 300));
@@ -1416,7 +1422,7 @@ document.addEventListener('focusout', () => setTimeout(() => { const a = documen
     if (S.view === 'hoy') await ensureHoy(); if (S.view === 'rhoy' || S.view === 'rreg') { S.after = 'rhoy'; S.view = 'rhoy'; await ensureRend(); } if (S.view === 'cp') cpOpen();
   } catch (e) { console.error(e); $('#app').innerHTML = `<main><div class="err">No se pudo iniciar la app: ${esc(e.message)}</div></main>`; return; }
   if (window.Tutor) Tutor.init({ app: 'fichas', tours: TOURS, lessons: LESSONS, intro: 't-fichas', isJefe: () => !!S.jefe, visible: () => ['hoy', 'rhoy', 'cp', 'cons', 'jefe'].includes(S.view) && (!!S.ses || ['cp', 'cons', 'jefe'].includes(S.view)), fabBottom: () => 74, ready: () => !!S.ses && S.view === 'hoy', goto: v => { if (v === 'prac') return abrirReg(pracMaq(), true); if (v === 'jefe' && !S.jefe) return; if (S.view === 'reg' && S.form && S.form.prac) S.form = null; go(v); } });
-  try { const NV = VERSION, had = localStorage.getItem('tutor_v1_fichas'); if (localStorage.getItem('fichas_nov') !== NV) { localStorage.setItem('fichas_nov', NV); if (had) { let n = 0; const iv = setInterval(() => { if (++n > 40) return clearInterval(iv); if (window.Tutor && S.ses && S.view === 'hoy' && !document.querySelector('.tu-layer:not([hidden])')) { clearInterval(iv); Tutor.lesson('n-180'); } }, 1500); } } } catch (e) { }
+  try { const NV = VERSION, had = localStorage.getItem('tutor_v1_fichas'); if (localStorage.getItem('fichas_nov') !== NV) { localStorage.setItem('fichas_nov', NV); if (had) { let n = 0; const iv = setInterval(() => { if (++n > 40) return clearInterval(iv); if (window.Tutor && S.ses && S.view === 'hoy' && !document.querySelector('.tu-layer:not([hidden])')) { clearInterval(iv); Tutor.lesson('n-181'); } }, 1500); } } } catch (e) { }
   paint();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

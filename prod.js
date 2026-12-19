@@ -1,6 +1,6 @@
 // Reglas puras del Control de producción (sin pantalla ni base de datos).
 import { toNum, ymd, addDays, pad, HORARIOS } from './rules.js';
-import { HORAS, jornadaDe } from './rend.js';
+import { HORAS, jornadaDe, CON_ROLLOS, ROLLO_SOLO } from './rend.js';
 
 export const LINEAS = ['E30', 'E40', 'E51', 'E60', 'E70', 'E80', 'E90', 'E100', 'E110', 'E120', 'E130', 'E140', 'E150', 'E160', 'E170', 'E180'];
 export const CP0 = { ventana: 20, crit: 60, aten: 80, horas: { T: 7, M: 8, N: 9, S: 5.5, E: 12 }, aviso: 10, tolRack: 20, verde: 95, amarillo: 85 };
@@ -16,10 +16,18 @@ export const USERS0 = [
   { id: 'mflores', name: 'Mauricio Flores', rol: 'jefe' }, { id: 'rorrego', name: 'Roberto Orrego', rol: 'sup' },
   { id: 'jalbornoz', name: 'Jonathan Albornóz', rol: 'ayu' }, { id: 'aarancibia', name: 'Ariel Arancibia', rol: 'grua' },
 ];
-// Condiciones / motivos precargados: los 7 de Fichas + las del libro de Control de producción.
-export const MOTIVOS_DEF = ['Mantención programada', 'Sin programa', 'Pruebas producción', 'Falta de personal', 'Falla eléctrica', 'Falla mecánica', 'Intervención de matricería',
-  'Cambio de producto', 'Fuera de programa', 'Falta de material', 'Mantención preventiva', 'Detenida', 'Falla en abocardado', 'Falla sistema de calefacción',
-  'Pruebas de material', 'Pruebas de herramental', 'Proceso de partida', 'Partida post mantención', 'No se recibe producción heredada'];
+// Condiciones / motivos de Fichas y Reporte de rendimiento (lista general).
+export const MOTIVOS_DEF = ['Mantención programada', 'Sin programa', 'Pruebas producción', 'Falta de personal', 'Falla eléctrica', 'Falla mecánica', 'Intervención de matricería'];
+// Motivos propios del Control de producción (aparte de los de Fichas). «Producción normal» es la opción fija por defecto.
+export const MOTIVOS_CP = ['Fuera de programa', 'Falta de personal', 'Cambio de producto', 'Cambio de rack', 'Línea detenida'];
+export const NORMAL = 'Producción normal';
+// Presentación de lo contado: rack o pallet de tubos, rollos sueltos o pallet de rollos. Siempre se cuentan unidades (tubos o rollos); los metros se calculan con el largo.
+export const FORMATOS = [['rack', 'Rack o pallet de tubos', 'Rack / pallet'], ['rollo', 'Rollos por unidad', 'Rollos'], ['pallet', 'Pallet de rollos', 'Pallet de rollos']];
+export const fmtTxt = (f, corto) => { const x = FORMATOS.find(a => a[0] === f); return x ? (corto ? x[2] : x[1]) : 'Rack / pallet'; };
+export const esRollo = f => f === 'rollo' || f === 'pallet';
+export const formatosDe = maq => ROLLO_SOLO.includes(maq) ? ['rollo', 'pallet'] : CON_ROLLOS.includes(maq) ? ['rack', 'rollo', 'pallet'] : ['rack'];
+// Nombre del tipo «completo» según lo que se cuenta.
+export const nombreCompleto = f => f === 'pallet' ? 'Pallet completo' : f === 'rollo' ? 'Rollo(s) completo(s)' : 'Rack completo';
 
 /* ---------- horario y cierre ---------- */
 export const FIN_H = { N: 7, M: 15, T: 22 };
@@ -65,13 +73,16 @@ export function promRecibido(rows) {
   return { pct: s > 0 ? h / s * 100 : null, n, her: h, sv: s };
 }
 
-/* ---------- calculadora de rack ---------- */
-export function calcRack(o) {
-  const n = k => { const v = toNum(o[k]); return isNaN(v) ? 0 : v; };
-  const a = n('paq'), b = n('upq'), c = n('patas'), d = n('alt');
-  if (!(a > 0 && b > 0)) return 0;
-  return a * b * (c > 0 ? c : 1) * (d > 0 ? d : 1);
+/* ---------- calculadora de presentación (rack / pallet) ---------- */
+// modo 'gr' (a granel): a = tubos por pata (hacia el lado), b = filas apiladas (hacia arriba), c = tubos sueltos → a·b + c.
+// modo 'emp' (empaquetado): a = unidades por paquete, b = paquetes por pata, c = filas hacia arriba, d = paquetes sueltos → a·(b·c + d).
+export function calcPres(o) {
+  const n = v => { const x = toNum(v); return isNaN(x) ? 0 : x; };
+  if (o.modo === 'emp') { const e = o.emp || {}, a = n(e.a), b = n(e.b), c = n(e.c), d = n(e.d); if (!(a > 0)) return 0; return a * (b * c + d); }
+  const g = o.gr || {}, a = n(g.a), b = n(g.b), c = n(g.c); return a * b + c;
 }
+export const metros = (u, largo) => { const x = toNum(u), l = toNum(largo); return x > 0 && l > 0 ? x * l : null; };
+export const esEntero = v => { const x = toNum(v); return !isNaN(x) && Math.abs(x - Math.round(x)) < 1e-9; };
 
 /* ---------- ASN, segmentos, totales ---------- */
 export const vivos = a => a.filter(x => !x.anulado);
@@ -94,18 +105,25 @@ export function segmentos(cods, horas, horasMap, unidades) {
   seg.push({ cod: cods[cods.length - 1], h: resto }); return { seg, aviso };
 }
 // Total de una máquina en el turno. asns: ASN del turno de esa máquina; her: heredada (o null);
-// uhFn(cod) → u/h estándar del código en esa máquina (o null); horas del turno; horasMap.
-export function totalMaq({ asns, her, uhFn, horas, horasMap, cfg }) {
+// uhFn(cod) → u/h estándar del código en esa máquina (o null); largoFn(cod) → largo en metros (o 0); horas del turno; horasMap.
+// u = unidades contadas (tubos o rollos). m = metros (u × largo), para comparar productos distintos con la misma vara.
+export function totalMaq({ asns, her, uhFn, largoFn, horas, horasMap, cfg }) {
+  const lf = largoFn || (() => 0);
   const A = vivos(asns), u = A.reduce((s, a) => s + (toNum(a.u) || 0), 0), cnt = A.length;
+  const mA = a => { const x = toNum(a.m); if (x > 0) return x; const l = lf(a.cod); return l > 0 ? (toNum(a.u) || 0) * l : null; };
+  const sinLargo = A.some(a => !(mA(a) > 0));
+  const m = A.length && !sinLargo ? A.reduce((s, a) => s + mA(a), 0) : (A.length ? null : 0);
   const cods = codigosOrden(A, her && her.cod), porCod = {}; A.forEach(a => { if (a.cod) porCod[a.cod] = (porCod[a.cod] || 0) + (toNum(a.u) || 0); });
   const cond = !!(her && her.cond) && !A.length;
-  const sg = segmentos(cods, horas, horasMap, porCod); let std = 0, faltaStd = false;
-  sg.seg.forEach(s => { const uh = uhFn(s.cod); if (uh > 0) std += uh * s.h; else faltaStd = true; });
+  const sg = segmentos(cods, horas, horasMap, porCod); let std = 0, stdM = 0, faltaStd = false, faltaLargo = false;
+  sg.seg.forEach(s => { const uh = uhFn(s.cod); if (uh > 0) { std += uh * s.h; const l = lf(s.cod); if (l > 0) stdM += uh * s.h * l; else faltaLargo = true; } else faltaStd = true; });
   const c = { ...CP0, ...(cfg || {}) };
-  const pct = std > 0 ? u / std * 100 : null;
+  // Si todo tiene largo se compara en metros (tubos y rollos no se pueden sumar como «unidades»); con un solo producto da lo mismo.
+  const usaM = !faltaLargo && !sinLargo && stdM > 0 && m > 0;
+  const pct = usaM ? m / stdM * 100 : std > 0 ? u / std * 100 : null;
   const est = cond ? 'cond' : !A.length && !cods.length ? 'sin' : std > 0 ? (pct >= c.verde ? 'ok' : pct >= c.amarillo ? 'aten' : 'crit') : 'sinstd';
   const tipos = {}; A.forEach(a => { tipos[a.tp] = (tipos[a.tp] || 0) + 1; });
-  return { u, racks: cnt, cods, seg: sg.seg, aviso: sg.aviso, top: sg.top, std: std > 0 ? std : null, faltaStd, pct, est, tipos, her: her ? (her.calc || {}).her ?? null : null, porCod };
+  return { u, m, racks: cnt, cods, seg: sg.seg, aviso: sg.aviso, top: sg.top, std: std > 0 ? std : null, stdM: stdM > 0 && !faltaLargo ? stdM : null, usaM, faltaStd, pct, est, tipos, her: her ? (her.calc || {}).her ?? null : null, porCod };
 }
 export const estCump = { ok: { t: 'Cumple', k: 'ok' }, aten: { t: 'Atención', k: 'warn' }, crit: { t: 'Bajo', k: 'bad' }, cond: { t: 'Condición operativa', k: 'mut' }, sin: { t: 'Sin producción', k: 'mut' }, sinstd: { t: 'Sin estándar', k: 'mut' } };
 
@@ -129,6 +147,42 @@ export function alertasCodigoAsn(asns, codHer) {
 export function alertaRack(a, ficha, tol) {
   if (a.tp !== 'rack' || !ficha || !(ficha.ur > 0)) return null; const u = toNum(a.u); if (!(u > 0)) return null;
   const d = Math.abs(u / ficha.ur - 1) * 100; return d > (tol || CP0.tolRack) ? `El rack tiene ${u} y el rack estándar de la ficha es ${ficha.ur} (${d.toFixed(0)}% de diferencia).` : null;
+}
+// Cantidad fuera de rango (solo avisa). o: {u, tp, fmt, ficha, uh, horas, tol}. Revisa TODOS los tipos y presentaciones.
+export function alertaCantidad(o) {
+  const out = [], u = toNum(o.u), tol = o.tol || CP0.tolRack; if (!(u > 0)) return out;
+  if (!esEntero(u)) out.push(`La cantidad ${u} no es un número entero (se cuentan unidades completas).`);
+  const ur = o.fmt === 'rack' && o.ficha && o.ficha.ur > 0 ? o.ficha.ur : 0;
+  if (ur) {
+    const d = (u / ur - 1) * 100;
+    if (o.tp === 'rack' && Math.abs(d) > tol) out.push(`El rack completo tiene ${u} y el estándar de la ficha es ${ur} (${d > 0 ? '+' : ''}${d.toFixed(0)}%).`);
+    else if (o.tp !== 'rack' && d > tol) out.push(`La cantidad ${u} supera el rack estándar de la ficha (${ur}) en ${d.toFixed(0)}%: un parcial no debería pasar un rack completo.`);
+  }
+  if (o.uh > 0 && o.horas > 0 && u > o.uh * o.horas * 1.25) out.push(`La cantidad ${u} es mayor a lo que la máquina produce en todo el turno según el estándar (${Math.round(o.uh * o.horas)}).`);
+  return out;
+}
+// Heredada: contado y parcial frente al rack estándar. o: {parcial, contado, ficha, fmt, tol}
+export function alertaHeredada(o) {
+  const out = [], tol = o.tol || CP0.tolRack, ur = o.fmt === 'rack' && o.ficha && o.ficha.ur > 0 ? o.ficha.ur : 0; if (!ur) return out;
+  const C = toNum(o.contado), Pp = toNum(o.parcial);
+  if (C > ur * (1 + tol / 100)) out.push(`El contado (${C}) supera el rack estándar de la ficha (${ur}) en ${((C / ur - 1) * 100).toFixed(0)}%.`);
+  if (Pp > ur * (1 + tol / 100)) out.push(`El ASN parcial (${Pp}) supera el rack estándar de la ficha (${ur}).`);
+  return out;
+}
+// Presentación contra el tipo de producto. tipo: 'tubo' | 'tira' | 'rollo'
+export function alertaFormato(o) {
+  const out = [];
+  if (o.fmt === 'rack' && o.tipo === 'rollo') out.push('El producto es un rollo y marcaste «Rack o pallet de tubos».');
+  if (esRollo(o.fmt) && (o.tipo === 'tubo' || o.tipo === 'tira')) out.push('El producto parece un tubo o tira y marcaste rollos.');
+  return out;
+}
+// Secuencia del ASN en la máquina. o: {tp, her, previos (ASN vivos de la máquina en el horario), now, fecha, h}
+export function alertaSecuencia(o) {
+  const out = [], pr = o.previos || [];
+  if (o.tp === 'comp' && !(o.her && !o.her.sinP && !o.her.cond) && !pr.length) out.push('Registras un Complemento pero esta máquina no tiene heredada (parcial recibido) en este horario.');
+  if (o.tp === 'cierre' && pr.some(a => a.tp === 'cierre')) out.push('Esta máquina ya tiene un «Cierre de turno» en este horario.');
+  if (o.tp === 'cierre' && o.now && o.fecha && o.h) { const q = (finHorario(o.fecha, o.h) - o.now) / 60000; if (q > 120) out.push(`Todavía faltan ${Math.round(q / 60)} h para el cierre del turno.`); }
+  return out;
 }
 export function duplicados(asns) { const m = {}; vivos(asns).forEach(a => { const k = String(a.asn || '').trim(); if (k) (m[k] = m[k] || []).push(a.id); }); const o = {}; Object.values(m).forEach(v => { if (v.length > 1) v.forEach(i => { o[i] = true; }); }); return o; }
 

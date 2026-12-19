@@ -5,7 +5,7 @@ import * as P from './prod.js';
 
 export let X = null;                      // contexto inyectado por app.js
 export const initCtrl = ctx => { X = ctx; };
-export const st = () => X.S.cp || (X.S.cp = { tab: 'hered', fecha: null, h: null, ses: loadCpSes(), data: { h: [], a: [], m: [] }, reg: [], rend: [], open: null, f: null, af: null, dev: { per: 31, rows: null, busy: false, six: null }, flt: 'todos', tot: 'cur', unsub: [], loaded: '', cfg: null, pend: false });
+export const st = () => X.S.cp || (X.S.cp = { tab: 'turno', fecha: null, h: null, ses: loadCpSes(), data: { h: [], a: [], m: [] }, reg: [], rend: [], open: null, f: null, af: null, dev: { per: 31, rows: null, busy: false, six: null }, flt: 'todos', tot: 'cur', unsub: [], loaded: '', cfg: null, pend: false });
 export const clean = o => JSON.parse(JSON.stringify(o, (k, v) => (typeof v === 'number' && !isFinite(v) ? null : v)));
 export const esc = s => X.esc(s);
 export const hid = (f, h, m) => `h_${f}_${h}_${m}`;
@@ -16,6 +16,7 @@ export const cfg = () => { const c = st().cfg || {}; return { ...P.CP0, ...c, ho
 export async function loadCfg() { try { st().cfg = (await X.store().get('config', 'cp')) || {}; } catch (e) { st().cfg = st().cfg || {}; } return st().cfg; }
 export async function saveCfg(patch) { const c = { ...(st().cfg || {}), ...patch }; await X.store().set('config', 'cp', clean(c)); st().cfg = c; }
 export const users = () => { const c = st().cfg || {}, saved = c.users || []; const base = P.USERS0.map(u => ({ ...u, ...(saved.find(s => s.id === u.id) || {}) })); saved.forEach(s => { if (!base.some(b => b.id === s.id)) base.push(s); }); return base; };
+export const motivosCp = () => { const l = (st().cfg || {}).motivos; return Array.isArray(l) && l.length ? l : P.MOTIVOS_CP.slice(); };
 export const hashClave = (id, pin) => sha('cp:' + id + ':' + pin);
 
 /* ---------- sesión de registrador (clave de 4 dígitos que dura el turno) ---------- */
@@ -92,26 +93,32 @@ export function totalesDe(h) {
   P.LINEAS.forEach(m => {
     if (!vigenteMaq(m)) return;
     const her = hData(m, h), asns = asnsMaq(m, h);
-    const t = P.totalMaq({ asns, her, uhFn: cod => X.uhOf(m, cod), horas, horasMap: meta && meta.horas ? meta.horas[m] : null, cfg: cf });
+    const t = P.totalMaq({ asns, her, uhFn: cod => X.uhOf(m, cod), largoFn: cod => X.largoDe(m, cod), horas, horasMap: meta && meta.horas ? meta.horas[m] : null, cfg: cf });
     rows.push({ maq: m, t, her, asns });
   });
   return { rows, horas, planta: plantaDe(rows) };
 }
 export function plantaDe(rows) {
-  let u = 0, std = 0, racks = 0, n = 0, her = 0;
-  rows.forEach(r => { u += r.t.u; racks += r.t.racks; if (r.t.est !== 'cond' && r.t.std > 0) { std += r.t.std; n++; } });
-  const pct = std > 0 ? u / std * 100 : null; const cf = cfg();
-  return { u, std: std > 0 ? std : null, racks, pct, n, est: pct === null ? 'sin' : pct >= cf.verde ? 'ok' : pct >= cf.amarillo ? 'aten' : 'crit' };
+  let u = 0, std = 0, racks = 0, n = 0, m = 0, stdM = 0, mOk = true, sinM = false;
+  rows.forEach(r => {
+    const t = r.t; racks += t.racks; u += t.u;
+    if (t.m > 0) m += t.m; else if (t.u > 0) sinM = true;
+    if (t.est !== 'cond' && t.std > 0) { std += t.std; n++; if (t.stdM > 0) stdM += t.stdM; else mOk = false; }
+  });
+  // Con tubos y rollos juntos las «unidades» no se pueden sumar: si todo tiene largo se compara en metros.
+  const usaM = mOk && !sinM && stdM > 0 && n > 0;
+  const pct = usaM ? m / stdM * 100 : std > 0 ? u / std * 100 : null; const cf = cfg();
+  return { u, m: sinM ? null : m, std: std > 0 ? std : null, stdM: usaM ? stdM : null, usaM, racks, pct, n, est: pct === null ? 'sin' : pct >= cf.verde ? 'ok' : pct >= cf.amarillo ? 'aten' : 'crit' };
 }
 export function totalesDia() {
   const por = {}; let horas = 0;
   ['N', 'M', 'T'].forEach(h => {
     if (!asnsHorario(h).length && !st().data.h.some(x => x.h === h)) return;
     const d = totalesDe(h); horas += d.horas;
-    d.rows.forEach(r => { const x = por[r.maq] || (por[r.maq] = { maq: r.maq, u: 0, racks: 0, std: 0, tieneStd: false, cond: true, her: 0 });
-      x.u += r.t.u; x.racks += r.t.racks; if (r.t.std > 0) { x.std += r.t.std; x.tieneStd = true; } if (r.t.est !== 'cond') x.cond = false; x.her += r.t.her || 0; });
+    d.rows.forEach(r => { const x = por[r.maq] || (por[r.maq] = { maq: r.maq, u: 0, m: 0, sinM: false, racks: 0, std: 0, stdM: 0, stdMok: true, tieneStd: false, cond: true, her: 0 });
+      x.u += r.t.u; x.racks += r.t.racks; if (r.t.m > 0) x.m += r.t.m; else if (r.t.u > 0) x.sinM = true; if (r.t.std > 0) { x.std += r.t.std; x.tieneStd = true; if (r.t.stdM > 0) x.stdM += r.t.stdM; else x.stdMok = false; } if (r.t.est !== 'cond') x.cond = false; x.her += r.t.her || 0; if (r.t.usaM) x.mixto = true; });
   });
-  const cf = cfg(), rows = Object.values(por).map(x => { const pct = x.std > 0 ? x.u / x.std * 100 : null; return { maq: x.maq, t: { u: x.u, racks: x.racks, std: x.std > 0 ? x.std : null, pct, her: x.her, est: x.cond && !x.u ? 'cond' : x.std > 0 ? (pct >= cf.verde ? 'ok' : pct >= cf.amarillo ? 'aten' : 'crit') : x.u ? 'sinstd' : 'sin', cods: [], seg: [], tipos: {} } }; });
+  const cf = cfg(), rows = Object.values(por).map(x => { const usaM = x.stdMok && !x.sinM && x.stdM > 0 && x.m > 0, pct = usaM ? x.m / x.stdM * 100 : x.std > 0 ? x.u / x.std * 100 : null; return { maq: x.maq, t: { u: x.u, m: x.sinM ? null : x.m, stdM: x.stdMok && x.stdM > 0 ? x.stdM : null, racks: x.racks, std: x.std > 0 ? x.std : null, pct, her: x.her, est: x.cond && !x.u ? 'cond' : x.std > 0 ? (pct >= cf.verde ? 'ok' : pct >= cf.amarillo ? 'aten' : 'crit') : x.u ? 'sinstd' : 'sin', cods: [], seg: [], tipos: {} } }; });
   rows.sort((a, b) => P.LINEAS.indexOf(a.maq) - P.LINEAS.indexOf(b.maq));
   return { rows, horas, planta: plantaDe(rows) };
 }
